@@ -92,6 +92,7 @@ export async function parseEmail(
     hasListHeaders,
     hasListId,
     authResults,
+    cfSpamScore: parseCfSpamScore(collectHeaders(parsed.headers, "x-cf-spamh-score")),
     replyToAddr,
     listUnsubUrl: unsub.url,
     listUnsubMailto: unsub.mailto,
@@ -123,16 +124,24 @@ function collectHeaders(headers: Header[] | undefined, lowerName: string): strin
   return values;
 }
 
+// Highest value wins: a sender who embeds their own copy of the header can only
+// make their mail look worse, never better.
+export function parseCfSpamScore(values: string[]): number | null {
+  const nums = values.map(v => parseFloat(v)).filter(Number.isFinite);
+  return nums.length > 0 ? Math.max(...nums) : null;
+}
+
 // SECURITY-CRITICAL: choose the ONE Authentication-Results header we trust.
 //
 // An attacker controls the raw message and can embed extra
 // Authentication-Results headers with forged "pass" verdicts. We must never
 // merge headers and must never read verdicts from an attacker-supplied one.
 //
-//   * If TRUSTED_AUTHSERV_ID is configured: return the first header whose
-//     parsed authserv-id (case-insensitive) equals it. If none match,
-//     return null — the message has NO trusted auth results (treated as
-//     unknown verdicts). We deliberately do NOT fall back to attacker data.
+//   * If TRUSTED_AUTHSERV_ID is configured: return the FIRST header, and only
+//     if its authserv-id (case-insensitive) equals it; otherwise null (unknown
+//     verdicts). Never search later headers for a match: a sender can write
+//     the trusted id into a header of their own. This is what Cloudflare's
+//     Email Workers docs prescribe.
 //   * If TRUSTED_AUTHSERV_ID is not configured: return ONLY the first
 //     header. Cloudflare prepends its Authentication-Results header, so the
 //     first entry is the trusted one. Never merge across headers.
@@ -146,11 +155,7 @@ function selectTrustedAuthResultsHeader(
 
   const trusted = trustedAuthservId?.trim().toLowerCase();
   if (trusted) {
-    for (const h of headers) {
-      if (extractAuthservId(h) === trusted) return h;
-    }
-    // No header from the trusted receiver — do not trust anything.
-    return null;
+    return extractAuthservId(headers[0]) === trusted ? headers[0] : null;
   }
 
   // No trusted authserv-id configured: trust only the first (prepended)
@@ -214,9 +219,11 @@ export function makeSnippet(text: string | undefined, html: string | undefined):
 
 export function stripHtml(html: string): string {
   return html
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<[^>]+>/g, " ");
+    // Both patterns are linear even on unclosed tags: this runs on every
+    // inbound message, and a sender controls its content. An unclosed style or script
+    // swallows the rest, as it does in a browser.
+    .replace(/<(style|script)\b[\s\S]*?(?:<\/\1>|$)/gi, "")
+    .replace(/<[^<>]+>/g, " ");
 }
 
 function toParsedAttachment(a: Attachment): ParsedAttachment {

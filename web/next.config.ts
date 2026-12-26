@@ -24,4 +24,6 @@ const nextConfig: NextConfig = {
 export default nextConfig;
 
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
-initOpenNextCloudflareForDev();
+// Dev only: `next build` loads this file too, and starting the bindings there
+// needs a Cloudflare login (the AI binding is always remote).
+if (process.env.NODE_ENV === "development") initOpenNextCloudflareForDev();

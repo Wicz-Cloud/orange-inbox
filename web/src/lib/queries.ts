@@ -184,7 +184,8 @@ export async function listThreads(
   } = {},
 ): Promise<ThreadListItem[]> {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
-  const where = ["uma.user_id = ?"];
+  // Spam only ever shows in its own view (listSpamThreads).
+  const where = ["uma.user_id = ?", "ti.spam_at IS NULL"];
   if (opts.archivedOnly) {
     where.push("ti.archived = 1");
   } else if (!opts.includeArchived) {
@@ -340,6 +341,10 @@ export interface ThreadDetail {
     archived: number;
     muted: number;
     pinned: number;
+    // 0058: when the thread was filed as spam (NULL = not spam) and a JSON
+    // array of reasons to show the reader.
+    spam_at: number | null;
+    spam_reasons: string | null;
     domain_name: string;
     mailbox_id: string;
     mailbox_local_part: string;
@@ -466,7 +471,7 @@ export async function getThreadDetail(userId: string, threadId: string): Promise
     .prepare(
       `SELECT ti.thread_id AS id, ti.subject_normalized, ti.last_message_at,
               ti.message_count, ti.unread_count, ti.starred, ti.archived,
-              ti.muted, ti.pinned,
+              ti.muted, ti.pinned, ti.spam_at, ti.spam_reasons,
               ti.follow_up_enabled, ti.follow_up_days, ti.follow_up_minutes,
               d.name AS domain_name,
               mb.id AS mailbox_id, mb.local_part AS mailbox_local_part,
@@ -1059,38 +1064,15 @@ export async function listStarredThreads(
   return (results ?? []).map(parseThreadListRow);
 }
 
-// Threads where the user has personally hit "Report spam" on at least one
-// message. Backs the /inbox/spam scope — the reported messages were already
-// archived by the report-spam handler, so this is the only way to find them
-// again. spam_reported_by_user_id lives in the mail-plane DBs, so we fan out
-// across active mail DBs to collect candidate thread_ids, then resolve them
-// back through threads_index in the control DB.
-//
-// Includes archived threads by design (every reported-spam thread is
-// archived — that's the whole point of giving the user a place to review).
-export async function listSpamReportedThreads(
+// Threads filed as spam (migration 0058), by the ingest filter or by "Report
+// spam", in any mailbox the user can read. Backs the /inbox/spam scope. Spam is
+// always archived and hidden from every other listing, and the email worker
+// deletes it after SPAM_RETENTION_DAYS.
+export async function listSpamThreads(
   userId: string,
   opts: { limit?: number } = {},
 ): Promise<ThreadListItem[]> {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
-
-  const mailDbs = await getActiveMailDbs();
-  const threadIds = new Set<string>();
-  for (const { db } of mailDbs) {
-    const { results } = await db
-      .prepare(
-        `SELECT DISTINCT thread_id
-           FROM messages
-          WHERE spam_reported_by_user_id = ?`,
-      )
-      .bind(userId)
-      .all<{ thread_id: string }>();
-    for (const r of results ?? []) threadIds.add(r.thread_id);
-  }
-  if (threadIds.size === 0) return [];
-
-  const ids = Array.from(threadIds);
-  const placeholders = ids.map(() => "?").join(",");
   const sql = `
     SELECT
       ti.thread_id AS id,
@@ -1127,13 +1109,13 @@ export async function listSpamReportedThreads(
     INNER JOIN domains d   ON d.id = mb.domain_id
     INNER JOIN user_mailbox_access uma
             ON uma.mailbox_id = ti.mailbox_id AND uma.user_id = ?
-    WHERE ti.thread_id IN (${placeholders})
+    WHERE ti.spam_at IS NOT NULL
     ORDER BY ti.last_message_at DESC
     LIMIT ?
   `;
   const { results } = await getDb()
     .prepare(sql)
-    .bind(userId, ...ids, limit)
+    .bind(userId, limit)
     .all<ThreadListRow>();
   return (results ?? []).map(parseThreadListRow);
 }

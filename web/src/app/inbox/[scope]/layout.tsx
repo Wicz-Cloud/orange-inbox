@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cookies, headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -7,7 +8,7 @@ import {
   listDomainsForUser,
   listDueFollowups,
   listMailboxesForUser,
-  listSpamReportedThreads,
+  listSpamThreads,
   listStarredThreads,
   listThreads,
   listVipThreads,
@@ -139,7 +140,7 @@ export default async function InboxLayout({
     "followups",
     // Spam (issue #74): threads the user reported as spam. Reported-spam
     // messages are auto-archived, so this scope is the only place to
-    // review/restore them. Listing logic in queries.ts → listSpamReportedThreads.
+    // review/restore them. Listing logic in queries.ts → listSpamThreads.
     "spam",
     // Starred: threads the user has hit ★ on. Cross-mailbox, includes
     // archived rows (starring is how users save things to revisit).
@@ -233,9 +234,9 @@ export default async function InboxLayout({
             // just like VIPs but filtered on thread_assignments.assignee_id.
             listAssignedToUser(user.id)
         : isSpam
-        ? // Spam (#74) spans every mailbox — reported-spam messages were
-          // auto-archived so this view is the only place to review them.
-          listSpamReportedThreads(user.id)
+        ? // Spam (#74, 0058) spans every mailbox. It is hidden everywhere
+          // else, so this view is the only place to review it.
+          listSpamThreads(user.id)
         : isStarred
         ? // Starred view — cross-mailbox listing of every thread the user
           // has hit ★ on. Includes archived rows so it doubles as a
@@ -654,7 +655,7 @@ function FirstMailboxPrompt() {
       <div className="max-w-md">
         <h2 className="text-lg font-semibold mb-2">Add your first mail domain</h2>
         <p className="text-sm text-neutral-600 dark:text-neutral-400 mb-4">
-          Open <a href="/inbox/settings" className="text-[var(--color-brand)] underline">Settings</a> to
+          Open <Link href="/inbox/settings" className="text-[var(--color-brand)] underline">Settings</Link> to
           add a mail domain. Adding a domain creates a default catch-all mailbox you own. Once
           Email Routing on that domain points at the orange-inbox-email Worker, mail starts
           landing here.

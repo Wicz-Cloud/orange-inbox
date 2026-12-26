@@ -28,6 +28,8 @@ export async function storeMessage(
   thread: ThreadMatch,
   parsed: ParsedMessage,
   rawBytes: ArrayBuffer,
+  // Reasons from applySpamFilter when this message is spam, else null.
+  spam: string[] | null = null,
 ): Promise<StoreResult> {
   // Resolve which mail DB this message should land in. New threads pick the
   // emptiest DB under its soft cap (or hard cap in degraded mode); existing
@@ -67,9 +69,9 @@ export async function storeMessage(
     .first<{ hit: number }>();
   const blocked = blockedRow !== null;
 
-  // Either signal suppresses the inbox surface; behaviourally identical
+  // Any of these suppresses the inbox surface; behaviourally identical
   // downstream so we collapse them.
-  const suppress = muted || blocked;
+  const suppress = muted || blocked || spam !== null;
 
   // Idempotency: if this Message-ID is already stored for this mailbox in
   // the target mail DB, bail. (We're past the threading step, so the right
@@ -168,6 +170,7 @@ export async function storeMessage(
   // an active human conversation, and to (marketing & !action) so receipts /
   // verifies that still want a click (the "Bulk action" lane) stay visible.
   const autoArchive =
+    !suppress &&
     thread.isNew &&
     triage.isMarketing &&
     !triage.isActionItem &&
@@ -279,7 +282,7 @@ export async function storeMessage(
   // require the CANCEL's ORGANIZER to match the stored organizer_email. A
   // CANCEL with no parseable ORGANIZER cannot be authenticated against the
   // stored event, so we skip the update entirely.
-  if (calendarParse && calendarParse.parsedMethod === "CANCEL" && calendarParse.parsedUid) {
+  if (!spam && calendarParse && calendarParse.parsedMethod === "CANCEL" && calendarParse.parsedUid) {
     if (!calendarParse.parsedOrganizer) {
       console.warn(
         "calendar CANCEL skipped: no ORGANIZER to authenticate against stored event",
@@ -309,6 +312,7 @@ export async function storeMessage(
   // means the REPLY arrived for an event we don't own, which is fine to
   // silently ignore.
   if (
+    !spam &&
     calendarParse &&
     calendarParse.parsedMethod === "REPLY" &&
     calendarParse.parsedUid &&
@@ -360,6 +364,7 @@ export async function storeMessage(
       unreadDelta: suppress || autoArchive ? 0 : 1,
       forceArchived: suppress || autoArchive,
       autoArchivedAt: autoArchive ? dateSeconds : undefined,
+      spamReasons: spam ?? undefined,
       lastMessageId: messageId,
       lastSubject: parsed.subject || null,
       lastFromAddr: parsed.from.addr,
@@ -433,12 +438,12 @@ export async function storeMessage(
     ctx.waitUntil(notifyWebOfNewMessage(env, recipient.mailboxId, thread.threadId, messageId, parsed));
   }
 
-  // Vacation auto-responder. Independent of suppress/push gating — even
-  // muted/blocked-sender mail can fire a canned reply in principle, but in
-  // practice the anti-loop checks inside maybeAutoReply (RFC 3834 +
-  // cooldown) keep it sane. waitUntil so we never block ingestion on the
-  // round-trip back to the web worker.
-  ctx.waitUntil(maybeAutoReply(env, recipient.mailboxId, parsed));
+  // Vacation auto-responder. Never replies to spam or blocked senders: that
+  // confirms the address is live and backscatters to forged ones. waitUntil so
+  // we never block ingestion on the round-trip back to the web worker.
+  if (!spam && !blocked) {
+    ctx.waitUntil(maybeAutoReply(env, recipient.mailboxId, parsed));
+  }
 
   return { messageId, threadId: thread.threadId, duplicate: false };
 }

@@ -410,6 +410,7 @@ export default function ThreadList({ threads: rawThreads, scope, activeThreadId,
   // stable `now` is captured on each render so all rows in this paint share
   // the same "today".
   const groups = useMemo(() => {
+    // eslint-disable-next-line react-hooks/purity -- see above: "today" is meant to be render time
     const now = Date.now();
     const out: { label: string; items: ThreadListItem[] }[] = [];
     // Group `renderThreads` (not the logical `threads`) so a row mid-exit keeps
@@ -745,7 +746,8 @@ function ThreadRow({
       : null;
   const waitingMinutes =
     followUpThresholdMinutes !== null
-      ? Math.floor((Date.now() / 1000 - t.last_message_at) / 60)
+      ? // eslint-disable-next-line react-hooks/purity -- the badge is meant to reflect render time
+        Math.floor((Date.now() / 1000 - t.last_message_at) / 60)
       : 0;
   // Floor display in days for the badge label (UI doesn't need
   // sub-day precision — a sub-day-cadence thread that crosses the

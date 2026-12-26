@@ -255,14 +255,12 @@ describe("parseEmail", () => {
     expect(parsed.authResults?.from_domain).not.toBe("victim-bank.example");
   });
 
-  it("selects the header matching the configured TRUSTED_AUTHSERV_ID", async () => {
-    // Here the attacker's header is listed FIRST. Pinning to the trusted
-    // authserv-id must still pick Cloudflare's header, not headers[0].
+  it("never searches past the first header for the trusted authserv-id", async () => {
+    // Cloudflare prepends its header, so a later header carrying its id was
+    // written by the sender. Missing verdicts beat forged ones.
     const eml = [
-      "Authentication-Results: attacker.invalid; spf=pass smtp.mailfrom=victim.example;" +
-        " dkim=pass header.d=victim.example; dmarc=pass header.from=victim.example",
-      "Authentication-Results: mx.cloudflare.net; spf=fail smtp.mailfrom=evil.test;" +
-        " dkim=fail; dmarc=fail header.from=evil.test",
+      "Authentication-Results: other.invalid; spf=fail; dkim=fail; dmarc=fail",
+      "Authentication-Results: mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass",
       "From: support@victim.example",
       "To: bob@example.org",
       "Subject: Forged with id",
@@ -274,9 +272,7 @@ describe("parseEmail", () => {
     ].join("\r\n");
 
     const parsed = await parseEmail(streamOf(eml), "mx.cloudflare.net");
-    expect(parsed.authResults?.spf).toBe("fail");
-    expect(parsed.authResults?.dmarc).toBe("fail");
-    expect(parsed.authResults?.from_domain).toBe("evil.test");
+    expect(parsed.authResults).toBeNull();
   });
 
   it("returns no trusted auth results when TRUSTED_AUTHSERV_ID matches nothing", async () => {

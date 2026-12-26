@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { UnauthenticatedError, requireUser } from "@/lib/auth";
 import {
   blockSenderAndArchiveThread,
+  fileThreadAsSpam,
   flagMessageAsSpamReported,
   lookupMessageForUser,
 } from "@/lib/blocked-senders";
@@ -23,6 +24,7 @@ export async function POST(
 
     await flagMessageAsSpamReported(msg, user.id);
     await blockSenderAndArchiveThread(msg);
+    await fileThreadAsSpam(msg.threadId);
 
     return NextResponse.json({
       ok: true,

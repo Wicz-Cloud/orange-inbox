@@ -75,6 +75,9 @@ export async function PATCH(
     if (typeof b.archived === "boolean") {
       indexUpdates.push("archived = ?");
       indexBinds.push(b.archived ? 1 : 0);
+      // Moving a thread back to the inbox also takes it out of Spam, or the
+      // purge would delete a thread the user just rescued.
+      if (!b.archived) indexUpdates.push("spam_at = NULL", "spam_reasons = NULL");
     }
     if (typeof b.read === "boolean") {
       // Marking read zeroes unread_count. Marking unread bumps it to at

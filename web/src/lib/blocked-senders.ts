@@ -66,7 +66,51 @@ export async function blockSenderAndArchiveThread(
       )
       .bind(ctx.mailboxId, addr),
     getDb()
+      .prepare("DELETE FROM trusted_senders WHERE mailbox_id = ? AND addr = ?")
+      .bind(ctx.mailboxId, addr),
+    getDb()
       .prepare("UPDATE threads_index SET archived = 1, unread_count = 0 WHERE thread_id = ?")
+      .bind(ctx.threadId),
+  ]);
+}
+
+// File the thread in Spam, which also starts its retention clock.
+export async function fileThreadAsSpam(threadId: string): Promise<void> {
+  await getDb()
+    .prepare(
+      `UPDATE threads_index
+          SET spam_at = unixepoch(), spam_reasons = ?, archived = 1, unread_count = 0
+        WHERE thread_id = ?`,
+    )
+    .bind(JSON.stringify(["Reported as spam"]), threadId)
+    .run();
+}
+
+// "Not spam": move the thread back to the inbox and trust its sender, undoing
+// any earlier block or report so the next message isn't filed again.
+export async function markNotSpam(ctx: MessageContext): Promise<void> {
+  const addr = ctx.fromAddr.trim().toLowerCase();
+  const db = getDb();
+  const mailDb = await getMailDbForThread(ctx.threadId);
+  await mailDb
+    .prepare("UPDATE messages SET spam_reported_by_user_id = NULL WHERE thread_id = ?")
+    .bind(ctx.threadId)
+    .run();
+  await db.batch([
+    db
+      .prepare("DELETE FROM blocked_senders WHERE mailbox_id = ? AND addr = ?")
+      .bind(ctx.mailboxId, addr),
+    db
+      .prepare(
+        `INSERT INTO trusted_senders (mailbox_id, addr) VALUES (?, ?)
+         ON CONFLICT (mailbox_id, addr) DO NOTHING`,
+      )
+      .bind(ctx.mailboxId, addr),
+    db
+      .prepare(
+        `UPDATE threads_index SET spam_at = NULL, spam_reasons = NULL, archived = 0
+          WHERE thread_id = ?`,
+      )
       .bind(ctx.threadId),
   ]);
 }

@@ -54,9 +54,9 @@ You sign in once on the host. From there you add as many mail domains as you
 own, each verified through the Cloudflare API. A single user can have
 different roles per domain (admin on one, reader on another).
 
-Auth on the host is delegated to **Cloudflare Access** — the Worker trusts the
-`Cf-Access-Authenticated-User-Email` header and the signed JWT, so MFA,
-hardware keys, and SSO are all handled for free.
+Auth on the host is delegated to **Cloudflare Access** — the Worker verifies the
+signed token Access adds to each request, so MFA, hardware keys, and SSO are all
+handled for free.
 
 ## Architecture
 
@@ -110,8 +110,8 @@ the exact wrangler commands; nothing in there is magical.
 
 ## Development
 
-The Next.js Worker expects a Cloudflare Access-signed identity header
-(`Cf-Access-Authenticated-User-Email`). For `next dev` there's an escape
+The Next.js Worker expects a signed Cloudflare Access token
+(`Cf-Access-Jwt-Assertion`). For `next dev` there's an escape
 hatch: set `DEV_USER_EMAIL` in `web/.dev.vars` and the auth helper will
 treat that as the signed-in user.
 
@@ -161,10 +161,9 @@ Email Routing and never receives mail.
 ### 2. Cloudflare Access (login)
 
 orange-inbox has no password store and no login form. Authentication is
-fully delegated to Access — the Worker trusts the
-`Cf-Access-Authenticated-User-Email` header that Access injects on every
-request. Without Access in front, no header is set and the app shows
-"Sign in required".
+fully delegated to Access — the Worker verifies the signed
+`Cf-Access-Jwt-Assertion` token that Access adds to every request. Without a
+valid token for your application, the app shows "Sign in required".
 
 **Protect the app.**
 
@@ -178,6 +177,10 @@ request. Without Access in front, no header is set and the app shows
 6. Add a **policy** — **Action:** Allow, **Configure rules:** e.g.
    `Emails ending in` → `@yourdomain.com`, or a literal email allowlist.
 7. Save. Access starts protecting the URL within seconds.
+8. In `web/wrangler.jsonc`, set `ACCESS_TEAM_DOMAIN` to
+   `https://<your-team>.cloudflareaccess.com` and `ACCESS_AUD` to the
+   application's AUD tag (under **Additional settings**), then
+   `cd web && npm run deploy`. Nobody can sign in until you do.
 
 **Open the public paths (required).** Some routes are reached by people and
 systems that will never have an Access account — confidential-message

@@ -2,7 +2,7 @@
 
 Fork of InventiveHQ/orange-inbox (`upstream` remote). Family webmail at
 **https://mail.ciunowicz.com**, mail domain **ciunowicz.com**, Cloudflare
-Workers Free plan, login through Cloudflare Access with Authentik (OIDC).
+Workers Paid plan, login through Cloudflare Access with Authentik (OIDC).
 No IMAP, no third-party mail provider.
 
 ## Architecture
@@ -16,14 +16,22 @@ No IMAP, no third-party mail provider.
 | KV | `DRAFTS` (`fbfae747…`) | Compose drafts. |
 | Secrets | `INTERNAL_SECRET` (both), `VAPID_PRIVATE_KEY` (web), `ALERT_WEBHOOK_URL` (both) | Never in the repo. |
 
-Why `workers.dev` is off: the app trusts the `Cf-Access-Authenticated-User-Email`
-header and does not verify the Access JWT. Anything reachable without Access in
-front can spoof any identity. **Never expose the web Worker except through the
-Access-protected hostname.**
+Sign-in: the web Worker accepts only a Cloudflare Access token that is signed by
+your team (`ACCESS_TEAM_DOMAIN`) and issued for this application (`ACCESS_AUD`),
+both in `web/wrangler.jsonc`. If either is empty nobody can sign in, so
+`npm run deploy` refuses to run. The AUD tag changes if you delete and recreate
+the Access application. `workers.dev` stays off as a second layer.
 
-Outbound mail uses the default `send_email` binding. On the Free plan it only
-delivers to verified Email Routing destination addresses, which is the parental
-whitelist. No other provider is configured.
+Outbound mail uses the default `send_email` binding. No other provider is
+configured.
+
+> **Do not onboard `ciunowicz.com` to Email _Sending_.** The kids' outbound
+> whitelist is nothing more than Cloudflare only delivering to verified
+> destination addresses, and the app has no check of its own. With just Email
+> Routing on the domain that still holds on the Paid plan. A Paid account with an
+> onboarded sending domain can mail
+> [any recipient](https://developers.cloudflare.com/email-service/platform/limits/#verified-destination-addresses),
+> and so could every kid.
 
 ## Fresh-account deploy order
 
@@ -68,6 +76,8 @@ Tick each box; Phase 3 starts only after all are done.
 - [ ] Self-hosted, destination `mail.ciunowicz.com/*`
 - [ ] Identity providers: **Authentik only**; turn off "Accept all available identity providers"
 - [ ] Policy: Allow, include **Emails** = your address plus each kid's `@ciunowicz.com` address
+- [ ] Copy the AUD tag (Additional settings) and your team domain into `ACCESS_AUD`
+      and `ACCESS_TEAM_DOMAIN` in `web/wrangler.jsonc`
 
 ### d. Access application `orange-inbox-public` (Bypass)
 
@@ -78,8 +88,7 @@ Tick each box; Phase 3 starts only after all are done.
 
 - [ ] Email Routing is already enabled (MX, SPF and DKIM exist). Leave them as is.
 - [ ] Routing rules → Catch-all → Action **Send to a Worker** → `orange-inbox-email` → enable.
-- [ ] Add a DMARC TXT record at `_dmarc.ciunowicz.com` (suggested start:
-      `v=DMARC1; p=none; rua=mailto:<your address>`), none exists today.
+- [ ] Set up DMARC, see "DMARC" below.
 
 ### f. Email Routing → Destination addresses (the outbound whitelist)
 
@@ -90,6 +99,150 @@ Tick each box; Phase 3 starts only after all are done.
 
 - [ ] `ALERT_WEBHOOK_URL` (Discord webhook) on both Workers, see README "Operational alerts".
 
+## DMARC
+
+Stops other people sending mail that claims to be from `@ciunowicz.com`. Email
+Routing [rejects mail that fails the sender domain's policy](https://developers.cloudflare.com/email-service/reference/postmaster/#dmarc-enforcing),
+so a strict policy also keeps forged family mail out of these inboxes.
+
+1. Dashboard → `ciunowicz.com` → **Email → DMARC Management → Enable**. It adds a
+   record if there is none, and collects the reports for you.
+2. In **DNS → Records**, make sure there is exactly one TXT record on `_dmarc`,
+   starting with `v=DMARC1; p=none;` followed by the `rua=` Cloudflare added.
+3. After two weeks, check in DMARC Management that everything you really send
+   passes (this app, and anything else that uses the domain, e.g. Authentik or
+   home-lab alerts). Fix or stop what doesn't.
+4. Change `p=none` to `p=quarantine`. Two quiet weeks later, `p=reject`.
+
+To undo any step, set it back to `p=none`.
+
+## Backup and restore
+
+| Lost | Use |
+| --- | --- |
+| A bad migration, a mistaken delete, the last 30 days | D1 Time Travel, always on |
+| The database, the account, or anything older; any file in R2 | `scripts/backup.sh` |
+
+Time Travel covers only the database. A file deleted from R2 (raw mail,
+attachments) is gone unless you have your own copy.
+
+### Take a backup
+
+Meant for a daily cron job on a machine at home. It needs Node 22, `sqlite3`
+and [rclone](https://rclone.org/install/) 1.59 or newer, with
+[an rclone remote named `r2`](https://developers.cloudflare.com/r2/examples/rclone/)
+using a **read-only** R2 token for the two buckets (and `no_check_bucket = true`).
+For D1, set `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` with **D1 Edit**.
+
+```bash
+cd email-worker && npm ci
+```
+
+```bash
+./scripts/backup.sh /path/to/backups
+```
+
+```
+23 3 * * * cd /path/to/orange-inbox && ./scripts/backup.sh /path/to/backups
+```
+
+It checks that each database copy loads, keeps 30 days of them, and never deletes
+mail files, including ones deleted in the app. The backup is every family
+member's mail, **unencrypted**. Compose drafts (KV) are not included.
+
+### Undo a recent mistake
+
+This rolls the whole database back, so mail that arrived since is lost from the
+app (the raw copies stay in R2). The command prints a bookmark for undoing it.
+
+```bash
+cd web && npx wrangler d1 time-travel restore orange-inbox --timestamp=2026-12-31T08:00:00Z
+```
+
+### Restore from a backup
+
+D1 can't import the backup directly because of the search index, so rebuild into
+a new database. CI runs these same scripts on every push.
+
+1. Create the database, and put its ID in **both** `wrangler.jsonc` files:
+
+   ```bash
+   cd web && npx wrangler d1 create orange-inbox-restored
+   ```
+
+   Also set `database_name` to `orange-inbox-restored` in both.
+2. Create the tables:
+
+   ```bash
+   cd web && npx wrangler d1 migrations apply orange-inbox-restored --remote
+   ```
+
+3. Load the data:
+
+   ```bash
+   ./scripts/restore-sql.sh /path/to/backups/d1/orange-inbox-TIME.sqlite restore.sql
+   ```
+
+   ```bash
+   cd web && npx wrangler d1 execute orange-inbox-restored --remote --file ../restore.sql
+   ```
+
+4. If files were lost too, copy them back with a read-write R2 token:
+   `rclone copy /path/to/backups/r2/orange-inbox-raw r2:orange-inbox-raw`, and the
+   same for `orange-inbox-attachments`.
+5. Deploy web, then the email Worker. Delete `restore.sql`.
+
+Known limit: D1 rejects a statement over 100 KB, so a message with a body that
+long makes step 3 fail and has to be loaded separately.
+
+### Roll back a bad deploy
+
+```bash
+cd web && npx wrangler rollback
+```
+
+Use `cd email-worker` for the other Worker. This doesn't undo migrations.
+
+## Spam filter
+
+New mail is scored on arrival (`email-worker/src/spam.ts`). At 5 points or more
+it goes to **Spam**: archived, no unread count, no push, no auto-reply, hidden
+from search and every other view. Nothing is rejected at the door.
+
+- Failing SPF, DKIM and DMARC together is enough on its own. Everything else
+  (wording, links, sender tricks, attachments) has to add up.
+- Contacts, VIPs, a kid's allowlisted senders and anyone marked **Not spam** skip
+  the filter, unless the message fails DMARC.
+- Spam is **permanently deleted after 30 days**. Starred threads and threads
+  someone replied in are never deleted.
+- Tune with `SPAM_THRESHOLD` and `SPAM_RETENTION_DAYS` in
+  `email-worker/wrangler.jsonc`; `"0"` turns either off.
+
+Deploy in this order, because both Workers read the new columns:
+
+```bash
+cd web && npx wrangler d1 migrations apply orange-inbox --remote
+```
+
+```bash
+cd web && npm run deploy
+```
+
+```bash
+cd email-worker && npm run deploy
+```
+
+Then move the spam that is already in the inbox (optional, see the script header):
+
+```bash
+cd web && npx wrangler d1 execute orange-inbox --remote --file ../db/scripts/0004_backfill_spam.sql
+```
+
+To test, send yourself a message containing the
+[GTUBE](https://spamassassin.apache.org/gtube/) string from an address that is
+not in your contacts. It must land in Spam. Verdicts appear in
+`npx wrangler tail orange-inbox-email` as `SPAM[reasons]`.
+
 ## API token permissions used so far
 
 Account: Workers Scripts Edit, D1 Edit, Workers R2 Storage Edit, Workers KV
@@ -99,5 +252,5 @@ Edit (and Zone → DNS Edit if the domain must be re-created) on ciunowicz.com.
 
 ## Pending (filled in by later phases)
 
-Family mailboxes, kid-safe inbound, CI and updates, how to add a kid, how to
-approve a contact, backup and rollback.
+Family mailboxes, kid-safe inbound, updates, how to add a kid, how to
+approve a contact.

@@ -14,6 +14,9 @@ export interface Env {
   // value so an attacker-embedded Authentication-Results header is ignored.
   // Empty/unset = fall back to "only the first header" (Cloudflare prepends).
   TRUSTED_AUTHSERV_ID?: string;
+  // Spam filter tuning, see wrangler.jsonc. Unset = defaults (5 / 30).
+  SPAM_THRESHOLD?: string;
+  SPAM_RETENTION_DAYS?: string;
 }
 
 export interface AddressInfo {
@@ -47,6 +50,9 @@ export interface ParsedMessage {
   // 0018: trust signals. Both populated by parse.ts; first_contact is
   // computed at store-time so it isn't on this type.
   authResults: ParsedAuthResults | null;
+  // Cloudflare's X-CF-SpamH-Score (undocumented, roughly 0-5, higher =
+  // spammier); null when absent.
+  cfSpamScore: number | null;
   // Bare reply-to address (lowercased, no display name) ONLY when it
   // differs from from.addr; null otherwise. Caller stores verbatim.
   replyToAddr: string | null;

@@ -1,4 +1,5 @@
 import { getActiveMailDbs } from "./mail-db";
+import { purgeExpiredSpam } from "./spam-purge";
 import type { Env } from "./types";
 
 // Scheduled tasks run every minute (see wrangler.jsonc triggers.crons).
@@ -12,6 +13,8 @@ import type { Env } from "./types";
 //   5. Refresh `mail_dbs.byte_estimate` once per CAPACITY_REFRESH_EVERY_TICKS
 //      ticks so the sidebar capacity bar tracks reality. Done sparingly
 //      because it scans every active mail DB.
+//   6. Delete threads that have sat in Spam past SPAM_RETENTION_DAYS, every
+//      SPAM_PURGE_EVERY_TICKS ticks.
 //
 // Each step caps how many rows it processes per tick — a one-minute window
 // shouldn't produce a 30-second run if a backlog appears.
@@ -24,6 +27,7 @@ const R2_TOMBSTONE_BATCH = 50;
 // across every messages row in every active mail DB; cheap individually but
 // don't run it every minute.
 const CAPACITY_REFRESH_EVERY_TICKS = 30;
+const SPAM_PURGE_EVERY_TICKS = 10;
 
 export async function runCron(env: Env, ctx: ExecutionContext): Promise<void> {
   ctx.waitUntil(dispatchDueScheduled(env));
@@ -37,6 +41,10 @@ export async function runCron(env: Env, ctx: ExecutionContext): Promise<void> {
   const minuteOfHour = new Date().getUTCMinutes();
   if (minuteOfHour % CAPACITY_REFRESH_EVERY_TICKS === 0) {
     ctx.waitUntil(refreshMailDbCapacity(env));
+  }
+  // Offset by 5 so it never shares a tick (and query budget) with the refresh.
+  if (minuteOfHour % SPAM_PURGE_EVERY_TICKS === 5) {
+    ctx.waitUntil(purgeExpiredSpam(env));
   }
 }
 

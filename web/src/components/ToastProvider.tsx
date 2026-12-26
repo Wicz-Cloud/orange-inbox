@@ -120,7 +120,9 @@ function ToastView({
   onDismiss: () => void;
 }) {
   const onDismissRef = useRef(onDismiss);
-  onDismissRef.current = onDismiss;
+  useEffect(() => {
+    onDismissRef.current = onDismiss;
+  });
 
   const [isActing, setIsActing] = useState(false);
 

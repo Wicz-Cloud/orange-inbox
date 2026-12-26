@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
-import { getDb } from "./db";
+import { verifyAccessEmail } from "./access-jwt";
+import { getDb, getEnv } from "./db";
 
 export interface User {
   id: string;
@@ -22,10 +23,11 @@ interface UserRow {
   week_start_day: number | null;
 }
 
-const ACCESS_EMAIL_HEADER = "cf-access-authenticated-user-email";
+const ACCESS_JWT_HEADER = "cf-access-jwt-assertion";
 
-// Resolve the current user from the Cloudflare Access JWT/header set by
-// Access in front of the host Worker. In `next dev` (no Access in the loop),
+// Resolve the current user from the signed token Cloudflare Access adds to every
+// request. The plain Cf-Access-Authenticated-User-Email header is deliberately
+// ignored: anyone who reaches the Worker around Access could set it. In `next dev` (no Access in the loop),
 // fall back to DEV_USER_EMAIL so local development is usable.
 export async function getCurrentUser(): Promise<User | null> {
   const email = await resolveEmail();
@@ -98,9 +100,14 @@ function rowToUser(row: UserRow): User {
 }
 
 async function resolveEmail(): Promise<string | null> {
-  const h = await headers();
-  const fromAccess = h.get(ACCESS_EMAIL_HEADER);
-  if (fromAccess) return fromAccess.trim().toLowerCase();
+  const token = (await headers()).get(ACCESS_JWT_HEADER);
+  if (token) {
+    const env = getEnv() as unknown as { ACCESS_TEAM_DOMAIN?: string; ACCESS_AUD?: string };
+    return verifyAccessEmail(token, {
+      teamDomain: env.ACCESS_TEAM_DOMAIN ?? "",
+      aud: env.ACCESS_AUD ?? "",
+    });
+  }
 
   if (process.env.NODE_ENV === "development" && process.env.DEV_USER_EMAIL) {
     return process.env.DEV_USER_EMAIL.trim().toLowerCase();

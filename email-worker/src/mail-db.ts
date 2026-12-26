@@ -97,6 +97,9 @@ export interface ThreadIndexUpsert {
   // UI can offer undo. Only ever passed for new marketing/quiet threads, which
   // always take the INSERT branch — so we don't touch it in the conflict UPDATE.
   autoArchivedAt?: number;
+  // Set when the message is filed as spam (0058). A new thread gets spam_at and
+  // these reasons; an existing spam thread keeps its original clock.
+  spamReasons?: string[];
 }
 
 export async function upsertThreadIndex(env: Env, p: ThreadIndexUpsert): Promise<void> {
@@ -115,8 +118,8 @@ export async function upsertThreadIndex(env: Env, p: ThreadIndexUpsert): Promise
           last_message_at, message_count, unread_count,
           archived, starred,
           last_message_id, last_subject, last_from_addr, last_from_name, last_snippet,
-          created_at, auto_archived_at)
-       VALUES (?, ?, ?, ?, ?, 1, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)
+          created_at, auto_archived_at, spam_at, spam_reasons)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (thread_id) DO UPDATE SET
          last_message_at  = MAX(threads_index.last_message_at, excluded.last_message_at),
          message_count    = threads_index.message_count + 1,
@@ -132,6 +135,8 @@ export async function upsertThreadIndex(env: Env, p: ThreadIndexUpsert): Promise
       p.lastMessageAt, p.unreadDelta, insertArchived,
       p.lastMessageId, p.lastSubject, p.lastFromAddr, p.lastFromName, p.lastSnippet,
       created, p.autoArchivedAt ?? null,
+      p.spamReasons ? Math.floor(Date.now() / 1000) : null,
+      p.spamReasons ? JSON.stringify(p.spamReasons) : null,
       p.unreadDelta,
     )
     .run();

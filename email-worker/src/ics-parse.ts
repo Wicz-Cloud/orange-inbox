@@ -89,8 +89,8 @@ export function parseIcs(raw: string): ParsedIcs | null {
       continue;
     }
 
-    // Top-level METHOD lives outside the VEVENT.
-    if (depth === 0 && upper === "METHOD") {
+    // METHOD is a VCALENDAR property: depth 1, outside any VEVENT.
+    if (depth <= 1 && current === null && upper === "METHOD") {
       method = value.toUpperCase().trim() || null;
       continue;
     }

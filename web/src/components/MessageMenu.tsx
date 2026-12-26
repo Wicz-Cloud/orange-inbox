@@ -212,7 +212,7 @@ export default function MessageMenu({ messageId, fromAddr, direction, isVip = fa
                 onClick={() =>
                   runAction(
                     "report-spam",
-                    `Report ${fromAddr} as spam? This blocks the sender and flags this message for the spam corpus.`,
+                    `Report ${fromAddr} as spam? This blocks the sender and moves the conversation to Spam.`,
                     true,
                   )
                 }

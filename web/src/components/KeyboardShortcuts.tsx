@@ -29,7 +29,9 @@ export default function KeyboardShortcuts() {
   const selectedIndexRef = useRef<number>(-1);
   const chordRef = useRef<{ key: string; expires: number } | null>(null);
   const pathnameRef = useRef(pathname);
-  pathnameRef.current = pathname;
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
 
   useEffect(() => {
     function listEl(): HTMLLIElement[] {

@@ -32,8 +32,8 @@ export async function resolveHold(
   recipient: Recipient,
   fromAddr: string,
   auth: ParsedAuthResults | null,
-): Promise<Recipient & { held: boolean }> {
-  const keep = { ...recipient, held: false };
+): Promise<Recipient & { held: boolean; allowlisted: boolean }> {
+  const keep = { ...recipient, held: false, allowlisted: false };
 
   const box = await env.DB
     .prepare("SELECT hold_unknown FROM mailboxes WHERE id = ?")
@@ -46,7 +46,7 @@ export async function resolveHold(
     .bind(recipient.mailboxId)
     .all<{ pattern: string }>();
   const allowed = senderAllowed(fromAddr, (results ?? []).map((r) => r.pattern));
-  if (allowed && !authFailed(auth)) return keep;
+  if (allowed && !authFailed(auth)) return { ...keep, allowlisted: true };
 
   const held = await env.DB
     .prepare("SELECT id FROM mailboxes WHERE domain_id = ? AND local_part = ?")
@@ -54,5 +54,5 @@ export async function resolveHold(
     .first<{ id: string }>();
   // Fail open if the held mailbox is missing: deliver rather than lose mail.
   if (!held) return keep;
-  return { domainId: recipient.domainId, mailboxId: held.id, held: true };
+  return { domainId: recipient.domainId, mailboxId: held.id, held: true, allowlisted: false };
 }
