@@ -20,6 +20,8 @@ export interface LabelRow {
   name: string;
   color: string | null;
   mailbox_id: string | null;
+  // 1 = the AI classifier may apply this label to new mail (0059).
+  auto_apply: number;
 }
 
 // Labels visible to the user: global labels (v1: all of them) plus labels
@@ -27,7 +29,7 @@ export interface LabelRow {
 export async function listLabelsForUser(userId: string): Promise<LabelRow[]> {
   const { results } = await getDb()
     .prepare(
-      `SELECT l.id, l.name, l.color, l.mailbox_id
+      `SELECT l.id, l.name, l.color, l.mailbox_id, l.auto_apply
          FROM labels l
          LEFT JOIN user_mailbox_access uma
            ON uma.mailbox_id = l.mailbox_id AND uma.user_id = ?

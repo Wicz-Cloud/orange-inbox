@@ -31,6 +31,11 @@
     }
   ],
 
+  // Workers AI, used by src/ai-classify.ts.
+  "ai": {
+    "binding": "AI"
+  },
+
   // Service binding to the web Worker for dispatching scheduled sends. The
   // web worker exposes /api/internal/dispatch-scheduled which is gated by
   // the shared INTERNAL_SECRET below.
@@ -63,6 +68,14 @@
     // prepends its own, so that is normally the trusted one). Setting an
     // explicit value is strongly recommended.
     "TRUSTED_AUTHSERV_ID": "mx.cloudflare.net",
+
+    // Model that sorts new mail (src/ai-classify.ts). Must support JSON mode:
+    // https://developers.cloudflare.com/workers-ai/features/json-mode/
+    // "" turns AI off; the rules in spam.ts and categorize.ts still run.
+    "AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    // AI calls allowed per UTC day, counted together with the web Worker. Keep
+    // the value in web/wrangler.jsonc the same. "0" = no AI calls.
+    "AI_DAILY_LIMIT": "250",
 
     // Spam filter (src/spam.ts). Mail scoring at or above the threshold goes
     // to Spam. Raise it if real mail is caught; "0" turns the filter off.

@@ -230,6 +230,8 @@ from search and every other view. Nothing is rejected at the door.
 
 - Failing SPF, DKIM and DMARC together is enough on its own. Everything else
   (wording, links, sender tricks, attachments) has to add up.
+- Mail the rules let through gets an AI opinion, see "AI sorting". AI alone can
+  only convict a sender the mailbox has no earlier wanted mail from.
 - Contacts, VIPs, a kid's allowlisted senders and anyone marked **Not spam** skip
   the filter, unless the message fails DMARC.
 - Spam is **permanently deleted after 30 days**. Starred threads and threads
@@ -261,6 +263,39 @@ To test, send yourself a message containing the
 [GTUBE](https://spamassassin.apache.org/gtube/) string from an address that is
 not in your contacts. It must land in Spam. Verdicts appear in
 `npx wrangler tail orange-inbox-email` as `SPAM[reasons]`.
+
+## AI sorting
+
+New mail the spam rules let through is read once by a Workers AI model
+(`email-worker/src/ai-classify.ts`). It gives an opinion on spam, picks the tab
+(Primary, Promotions, …), says whether it needs action, and applies labels that
+have **Auto** ticked in Settings → Labels. It goes by the label's name, so
+"School" or "Bills" works better than "Misc". Mail that arrived earlier is not
+re-sorted.
+
+- **If AI fails** or takes over 10 seconds, the rules decide alone. No mail is
+  lost.
+- **Privacy**: sender, subject, attachment names and the first 3,000 characters
+  go to Cloudflare's model. Cloudflare
+  [doesn't keep or train on it](https://developers.cloudflare.com/workers-ai/platform/data-usage/).
+  Approved mail to a kid-safe mailbox is not sent. Held mail is. The separate
+  AI summary still runs when anyone, kids included, opens a long thread.
+- **Cost**: capped at 250 AI calls a day for everything (sorting, summaries,
+  "add to calendar"). A typical call is roughly 35 to 45 neurons (estimate), so
+  that should stay near the
+  [10,000 free per day](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+  Even a flood of long messages should stay under $0.50 a day. Past the cap, mail
+  still arrives and the rules sort it, and new summaries wait until 00:00 UTC.
+  Change `AI_DAILY_LIMIT` in both `wrangler.jsonc` files; keep them equal.
+- **Turn it off** with `"AI_MODEL": ""` in `email-worker/wrangler.jsonc`.
+- **Watch it** with `npx wrangler tail orange-inbox-email`: each message logs
+  `AI[junk=… category …]`. Calls per day:
+
+```bash
+cd web && npx wrangler d1 execute orange-inbox --remote --command "SELECT * FROM ai_usage ORDER BY day DESC LIMIT 7"
+```
+
+Deploy with the same three commands as the spam filter, in the same order.
 
 ## API token permissions used so far
 

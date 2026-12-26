@@ -1,3 +1,4 @@
+import type { AiVerdict } from "./ai-classify";
 import { maybeAutoReply } from "./autoresponder";
 import { categorize } from "./categorize";
 import { parseIcs } from "./ics-parse";
@@ -9,7 +10,7 @@ import {
   upsertThreadIndex,
 } from "./mail-db";
 import { isFirstContact } from "./parse";
-import { evaluateRules } from "./rules";
+import { applyLabel, evaluateRules } from "./rules";
 import { classify, type TriageContext } from "./triage";
 import type { Env, ParsedMessage } from "./types";
 import type { Recipient } from "./route";
@@ -30,6 +31,8 @@ export async function storeMessage(
   rawBytes: ArrayBuffer,
   // Reasons from applySpamFilter when this message is spam, else null.
   spam: string[] | null = null,
+  // AI classification; null = use the heuristics alone.
+  ai: AiVerdict | null = null,
 ): Promise<StoreResult> {
   // Resolve which mail DB this message should land in. New threads pick the
   // emptiest DB under its soft cap (or hard cap in degraded mode); existing
@@ -152,7 +155,7 @@ export async function storeMessage(
   // no I/O, so we run it inline rather than burning a prepare/bind for it.
   // Pre-categorizer rows have NULL category and are treated as Primary by
   // the listing query, so we never need a backfill.
-  const category = categorize(parsed);
+  const category = ai?.category ?? categorize(parsed);
 
   // Two-axis triage classifier (#3, #7). parse.ts produced a first pass
   // from headers-only signals; here we re-run with the per-user context
@@ -161,7 +164,7 @@ export async function storeMessage(
   // degrades to the headers-only classification rather than blocking
   // ingest.
   const triageCtx = await loadTriageContext(env, recipient.mailboxId, fromAddrLower, firstContact);
-  const triage = classify(parsed, triageCtx);
+  const triage = classify(parsed, triageCtx, ai);
 
   // Opt-in auto-archive (0055). If the mailbox owner turned it on, file new
   // marketing/quiet threads straight to archived — same inbox suppression as
@@ -374,6 +377,18 @@ export async function storeMessage(
     });
   } catch (err) {
     console.error("upsertThreadIndex failed", err);
+  }
+
+  // Labels the AI matched, from those an admin opted in. Before the user's
+  // rules, which may delete the thread.
+  if (ai && !suppress) {
+    for (const label of ai.labels) {
+      try {
+        await applyLabel(env, { mailDb, threadId: thread.threadId }, label.id);
+      } catch (err) {
+        console.error("AI label failed", err);
+      }
+    }
   }
 
   // Run user-defined filter rules. Skipped for muted/blocked-sender mail

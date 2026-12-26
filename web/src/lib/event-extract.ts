@@ -1,3 +1,4 @@
+import { takeAiBudget } from "./ai-budget";
 import { getEnv } from "./db";
 import { getThreadDetail, type ThreadMessage } from "./queries";
 
@@ -51,6 +52,7 @@ export async function extractEventFromThread(
 
   const env = getEnv();
   if (!env.AI) return EMPTY;
+  if (!(await takeAiBudget())) return EMPTY;
 
   const subject =
     detail.messages[0]?.subject ?? detail.thread.subject_normalized ?? "";

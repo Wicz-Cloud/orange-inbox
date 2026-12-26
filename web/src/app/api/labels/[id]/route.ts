@@ -6,6 +6,7 @@ import { canManageLabel } from "@/lib/labels";
 interface PatchBody {
   name?: string;
   color?: string | null;
+  auto_apply?: boolean;
 }
 
 const MAX_NAME = 64;
@@ -52,6 +53,14 @@ export async function PATCH(
       }
       updates.push("color = ?");
       binds.push(color);
+    }
+
+    if (b.auto_apply !== undefined) {
+      // Admins only: a global label is applied to everyone's mail, and its name
+      // goes into the AI prompt.
+      if (!user.is_admin) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+      updates.push("auto_apply = ?");
+      binds.push(b.auto_apply ? 1 : 0);
     }
 
     if (updates.length === 0) {
