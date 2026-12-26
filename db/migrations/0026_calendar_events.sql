@@ -31,6 +31,12 @@ CREATE TABLE message_calendar_events (
   organizer  TEXT,                       -- email
   uid        TEXT,                       -- iCal UID, used for reply correlation
   method     TEXT,                       -- REQUEST | CANCEL | REPLY | PUBLISH
-  raw_ics    TEXT NOT NULL               -- full source for re-parsing if we expand
+  raw_ics    TEXT NOT NULL,              -- full source for re-parsing if we expand
+  -- Added here after the fact (#89), because no later migration did it and new
+  -- installs crashed on opening a thread. Databases that already ran this file
+  -- don't run it again; they get the columns from
+  -- db/scripts/0003_mail_db_rrule_tz.sql.
+  rrule      TEXT,
+  tz         TEXT
 );
 CREATE INDEX message_calendar_events_starts ON message_calendar_events(starts_at DESC);

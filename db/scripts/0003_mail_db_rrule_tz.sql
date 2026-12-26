@@ -4,7 +4,9 @@
 -- for mail-DB migrations (the `d1_migrations` table lives in the control DB
 -- and only covers control-DB schema). Run this once against EACH provisioned
 -- overflow DB. Newly-bootstrapped overflows get the columns from
--- db/mail-plane-bootstrap.sql so they don't need this script.
+-- db/mail-plane-bootstrap.sql so they don't need this script. The same goes for
+-- a control DB created since 0026_calendar_events.sql gained them; older ones
+-- need it once.
 --
 -- Run via:
 --   cd web && npx wrangler d1 execute <mail-db-name> \
