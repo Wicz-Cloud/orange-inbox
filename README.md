@@ -341,7 +341,8 @@ applies any new migrations and redeploys both Workers.
 If something goes wrong server-side — inbound mail fails to parse, the
 cron tick crashes, a scheduled send errors out — orange-inbox can post
 a structured alert to a Slack-compatible webhook (Discord and most
-generic webhook services also accept the same payload).
+generic webhook services also accept the same payload). For Discord, add
+`/slack` to the end of the webhook URL, or it rejects this format.
 
 Set `ALERT_WEBHOOK_URL` as a worker secret on **both** workers:
 

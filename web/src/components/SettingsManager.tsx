@@ -27,6 +27,7 @@ import AuditLogView from "./AuditLogView";
 import InboxLayoutEditor from "./InboxLayoutEditor";
 import KidSafeSection from "./KidSafeSection";
 import LabelChip from "./LabelChip";
+import DiscordAlerts from "./DiscordAlerts";
 import PushNotificationToggle from "./PushNotificationToggle";
 import RichTextEditor from "./RichTextEditor";
 import RulesEditor from "./RulesEditor";
@@ -195,7 +196,7 @@ export default function SettingsManager({
             <SendingSection id="sending" initialUndoSendSeconds={initialUndoSendSeconds} />
           </div>
           <div data-settings-section>
-            <NotificationsSection id="notifications" />
+            <NotificationsSection id="notifications" ownsMailbox={hasOwnedMailboxes} />
           </div>
           {hasAuditAccess && (
             <div data-settings-section>
@@ -1850,7 +1851,7 @@ function BlockedSendersSection({ id }: { id: string }) {
   );
 }
 
-function NotificationsSection({ id }: { id: string }) {
+function NotificationsSection({ id, ownsMailbox }: { id: string; ownsMailbox: boolean }) {
   return (
     <section id={id} className="scroll-mt-4">
       <SectionHeader
@@ -1858,6 +1859,7 @@ function NotificationsSection({ id }: { id: string }) {
         description="Get a phone-style notification when new mail arrives. Subscription is per-device — turn it on once on each device you use."
       />
       <PushNotificationToggle />
+      {ownsMailbox && <DiscordAlerts />}
     </section>
   );
 }

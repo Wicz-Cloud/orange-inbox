@@ -6,6 +6,7 @@ import { useToast } from "./ToastProvider";
 import { useDismissedThreads } from "./DismissedThreadsProvider";
 import AssignButton from "./AssignButton";
 import UndoToast from "./UndoToast";
+import type { SpamUndo } from "@/lib/blocked-senders";
 
 interface InitialAssignment {
   assignee_id: string;
@@ -23,6 +24,8 @@ interface Props {
   initialArchived: boolean;
   initialMuted: boolean;
   initialPinned: boolean;
+  // False hides the spam button: already in Spam, or nothing incoming to report.
+  canReportSpam: boolean;
   // Follow-up (issue #26). When enabled the thread becomes a
   // candidate for the Follow-ups view. `initialFollowUpMinutes` is the
   // per-thread cadence override (in minutes — supports sub-day values
@@ -51,7 +54,8 @@ const UNDO_WINDOW_SECONDS = 6;
 
 type PendingAction =
   | { kind: "archive"; previousArchived: boolean }
-  | { kind: "delete" };
+  | { kind: "delete" }
+  | { kind: "spam"; undo: SpamUndo };
 
 // Header actions: star toggle, archive, mute, delete. Star and mute are
 // plain optimistic toggles. Archive and delete go through an undo-toast
@@ -71,6 +75,7 @@ export default function ThreadActions({
   initialArchived,
   initialMuted,
   initialPinned,
+  canReportSpam,
   initialFollowUpEnabled = false,
   initialFollowUpMinutes = null,
   mailboxId,
@@ -107,6 +112,7 @@ export default function ThreadActions({
   }
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
+  const [spamBusy, setSpamBusy] = useState(false);
   const [isStarPending, startStarTransition] = useTransition();
   const [isMutePending, startMuteTransition] = useTransition();
   const [isPinPending, startPinTransition] = useTransition();
@@ -373,6 +379,42 @@ export default function ThreadActions({
     }
   }
 
+  async function reportSpam() {
+    if (pending || spamBusy) return;
+    setError(null);
+    setSpamBusy(true);
+    dismissed.dismiss(threadId);
+    const res = await fetch(`/api/threads/${threadId}/spam`, { method: "POST" }).catch(() => null);
+    setSpamBusy(false);
+    if (!res?.ok) {
+      dismissed.restore(threadId);
+      setError("Couldn't report spam, try again.");
+      return;
+    }
+    const { undo } = (await res.json()) as { undo: SpamUndo };
+    // No refresh until the toast ends: it would show the Spam banner, whose
+    // "Not spam" does something different from Undo.
+    setPending({ kind: "spam", undo });
+  }
+
+  async function undoSpam(undo: SpamUndo) {
+    const res = await fetch(`/api/threads/${threadId}/spam`, {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(undo),
+    }).catch(() => null);
+    setPending(null);
+    if (res?.ok) dismissed.restore(threadId);
+    else setError("Undo failed. The conversation is in Spam.");
+    router.refresh();
+  }
+
+  function finishSpam() {
+    setPending(null);
+    router.push("/inbox/all");
+    router.refresh();
+  }
+
   function deleteThread() {
     if (pending) return;
     setError(null);
@@ -455,6 +497,19 @@ export default function ThreadActions({
             >
               <ArchiveGlyph filled={archived} />
             </button>
+            {canReportSpam && (
+              <button
+                type="button"
+                data-action="spam"
+                onClick={reportSpam}
+                disabled={anyPending || spamBusy}
+                aria-label="Report spam"
+                title="Report spam and block sender"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30 disabled:opacity-50"
+              >
+                <SpamGlyph />
+              </button>
+            )}
             <div ref={moreMenuRef} className="relative">
               <button
                 type="button"
@@ -648,6 +703,16 @@ export default function ThreadActions({
           onDismiss={() => setPending(null)}
         />
       )}
+      {pending?.kind === "spam" && (
+        <UndoToast
+          key={`spam-${threadId}`}
+          message="Moved to Spam"
+          delaySeconds={UNDO_WINDOW_SECONDS}
+          onUndo={() => undoSpam(pending.undo)}
+          onCommit={finishSpam}
+          onDismiss={finishSpam}
+        />
+      )}
       {pending?.kind === "delete" && (
         <UndoToast
           key={`delete-${threadId}`}
@@ -659,6 +724,15 @@ export default function ThreadActions({
         />
       )}
     </>
+  );
+}
+
+function SpamGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M5.3 1.8h5.4l3.5 3.5v5.4l-3.5 3.5H5.3l-3.5-3.5V5.3z" />
+      <path d="M8 4.8v3.7M8 11v.1" />
+    </svg>
   );
 }
 

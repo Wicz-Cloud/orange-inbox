@@ -207,37 +207,20 @@ export function parseSearchQuery(raw: string): ParsedSearch {
  * AND/OR/NOT/NEAR specially. Letting raw user input through can throw a
  * "fts5: syntax error" SQL error or, worse, behave surprisingly.
  *
- * Strategy:
- *  1. If the query is "boring" (only word chars, digits, spaces and a few
- *     safe punctuation marks like `-`/`_`/`.`/`@`), pass it through. FTS5
- *     treats space-separated bare words as implicit AND, which is what
- *     a typical search box user expects.
- *  2. Otherwise, split on whitespace, drop empty pieces, escape any embedded
- *     `"` by doubling it, and wrap each token in double quotes. FTS5 phrase
- *     syntax (`"..."`) treats the contents as a literal token, neutralising
- *     all special characters. Joining the quoted phrases with a space again
- *     gives an implicit AND across them.
+ * So every whitespace-separated word is wrapped in double quotes, with embedded
+ * quotes doubled. FTS5 then reads it as literal text, and the spaces between
+ * give an implicit AND. Words must always be quoted: bare `@`, `.` and `-` are
+ * syntax errors, so an unquoted email address or domain finds nothing.
  *
  * This deliberately drops FTS5's power-user features (boolean operators,
  * column filters, prefix `*`, NEAR) — the search bar is for end users, not
  * SQL admins. Structured operators (from:, is:, etc.) are handled separately
  * by parseSearchQuery; this function only sees the residual freeText.
  */
-function sanitiseQuery(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  const SAFE_RE = /^[\p{L}\p{N}\s\-_.@]+$/u;
-  if (SAFE_RE.test(trimmed)) {
-    return trimmed;
-  }
-
-  const tokens = trimmed
-    .split(/\s+/)
-    .filter(Boolean)
-    .map(t => `"${t.replace(/"/g, '""')}"`);
-  if (tokens.length === 0) return null;
-  return tokens.join(" ");
+export function sanitiseQuery(raw: string): string | null {
+  const words = raw.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return null;
+  return words.map(w => `"${w.replace(/"/g, '""')}"`).join(" ");
 }
 
 interface MailDbHit {

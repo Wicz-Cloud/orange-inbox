@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCtx, getDb, getEnv } from "@/lib/db";
+import { alertNewMail } from "@/lib/discord";
 import {
   markSubscriptionUsed,
   pruneSubscription,
@@ -51,6 +52,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "mailbox_id_required" }, { status: 400 });
     }
 
+    // Independent of Web Push, so it runs before the push early returns.
+    if (b.threadId && b.messageId && b.fromAddr) {
+      getCtx().waitUntil(
+        alertNewMail({
+          mailboxId: b.mailboxId,
+          threadId: b.threadId,
+          messageId: b.messageId,
+          fromAddr: b.fromAddr,
+          fromName: b.fromName ?? null,
+          subject: b.subject ?? null,
+        }),
+      );
+    }
+
     if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) {
       // No keys → nothing to do; ack so the email-worker doesn't retry.
       return NextResponse.json({ ok: true, skipped: "vapid_not_configured" });
@@ -85,7 +100,7 @@ export async function POST(req: NextRequest) {
 
     const title = b.fromName?.trim() || b.fromAddr || "New mail";
     const body = (b.subject || "(no subject)").slice(0, 140);
-    const url = b.threadId ? `/inbox/${b.mailboxId}#thread-${b.threadId}` : `/inbox/${b.mailboxId}`;
+    const url = b.threadId ? `/inbox/${b.mailboxId}/${b.threadId}` : `/inbox/${b.mailboxId}`;
     const basePayload = {
       title,
       body,

@@ -1,4 +1,5 @@
 import { getCtx, getDb } from "./db";
+import { postApprovalAlert } from "./discord";
 import { htmlToText } from "./html-text";
 import { findIdentity } from "./identities";
 import { parsePatterns } from "./kid-safe";
@@ -106,6 +107,7 @@ export async function requestApproval(
       },
     ),
   );
+  getCtx().waitUntil(postApprovalAlert());
   return id;
 }
 

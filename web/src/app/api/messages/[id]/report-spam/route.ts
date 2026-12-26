@@ -1,11 +1,6 @@
 import { NextResponse } from "next/server";
 import { UnauthenticatedError, requireUser } from "@/lib/auth";
-import {
-  blockSenderAndArchiveThread,
-  fileThreadAsSpam,
-  flagMessageAsSpamReported,
-  lookupMessageForUser,
-} from "@/lib/blocked-senders";
+import { lookupMessageForUser, reportSpam } from "@/lib/blocked-senders";
 
 // Stronger version of block-sender: in addition to adding the sender to
 // blocked_senders and archiving the thread, stamp
@@ -22,14 +17,8 @@ export async function POST(
     const msg = await lookupMessageForUser(user.id, id);
     if (!msg) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
-    await flagMessageAsSpamReported(msg, user.id);
-    await blockSenderAndArchiveThread(msg);
-    await fileThreadAsSpam(msg.threadId);
-
-    return NextResponse.json({
-      ok: true,
-      blocked: { mailbox_id: msg.mailboxId, addr: msg.fromAddr.toLowerCase() },
-    });
+    await reportSpam(msg, user.id);
+    return NextResponse.json({ ok: true });
   } catch (e) {
     if (e instanceof UnauthenticatedError) {
       return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
