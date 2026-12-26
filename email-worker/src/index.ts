@@ -3,6 +3,7 @@ import { runCron } from "./cron";
 import { notify } from "./notify";
 import { parseEmail } from "./parse";
 import { resolveRecipient } from "./route";
+import { applySpamFilter } from "./spam-filter";
 import { storeMessage } from "./store";
 import { findOrCreateThread } from "./thread";
 import type { Env } from "./types";
@@ -22,11 +23,14 @@ export default {
 
       const parsed = await parseEmail(forParse, env.TRUSTED_AUTHSERV_ID);
       const target = await resolveHold(env, recipient, parsed.from.addr, parsed.authResults);
-      const thread = await findOrCreateThread(env, target.mailboxId, parsed);
-      const result = await storeMessage(env, ctx, target, thread, parsed, rawBytes);
+      const match = await findOrCreateThread(env, target.mailboxId, parsed);
+      const { thread, spam } = await applySpamFilter(
+        env, target.mailboxId, parsed, match, target.allowlisted,
+      );
+      const result = await storeMessage(env, ctx, target, thread, parsed, rawBytes, spam);
 
       console.log(
-        `inbound ${result.duplicate ? "(dup)" : "ok"}${target.held ? " HELD" : ""} mailbox=${target.mailboxId} ` +
+        `inbound ${result.duplicate ? "(dup)" : "ok"}${target.held ? " HELD" : ""}${spam ? ` SPAM[${spam.join("; ")}]` : ""} mailbox=${target.mailboxId} ` +
           `thread=${result.threadId} msg=${result.messageId} from=${parsed.from.addr}`,
       );
     } catch (err) {

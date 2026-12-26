@@ -1,0 +1,27 @@
+import { NextResponse } from "next/server";
+import { UnauthenticatedError, requireUser } from "@/lib/auth";
+import { lookupMessageForUser, markNotSpam } from "@/lib/blocked-senders";
+
+// Undo for the spam filter and for "Report spam": returns the thread to the
+// inbox and trusts the sender for this mailbox from now on.
+export async function POST(
+  _req: Request,
+  ctx: { params: Promise<{ id: string }> },
+) {
+  try {
+    const user = await requireUser();
+    const { id } = await ctx.params;
+
+    const msg = await lookupMessageForUser(user.id, id);
+    if (!msg) return NextResponse.json({ error: "not_found" }, { status: 404 });
+
+    await markNotSpam(msg);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    if (e instanceof UnauthenticatedError) {
+      return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+    }
+    console.error(e);
+    return NextResponse.json({ error: "internal_error" }, { status: 500 });
+  }
+}

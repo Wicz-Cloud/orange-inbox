@@ -90,6 +90,46 @@ Tick each box; Phase 3 starts only after all are done.
 
 - [ ] `ALERT_WEBHOOK_URL` (Discord webhook) on both Workers, see README "Operational alerts".
 
+## Spam filter
+
+New mail is scored on arrival (`email-worker/src/spam.ts`). At 5 points or more
+it goes to **Spam**: archived, no unread count, no push, no auto-reply, hidden
+from search and every other view. Nothing is rejected at the door.
+
+- Failing SPF, DKIM and DMARC together is enough on its own. Everything else
+  (wording, links, sender tricks, attachments) has to add up.
+- Contacts, VIPs, a kid's allowlisted senders and anyone marked **Not spam** skip
+  the filter, unless the message fails DMARC.
+- Spam is **permanently deleted after 30 days**. Starred threads and threads
+  someone replied in are never deleted.
+- Tune with `SPAM_THRESHOLD` and `SPAM_RETENTION_DAYS` in
+  `email-worker/wrangler.jsonc`; `"0"` turns either off.
+
+Deploy in this order, because both Workers read the new columns:
+
+```bash
+cd web && npx wrangler d1 migrations apply orange-inbox --remote
+```
+
+```bash
+cd web && npm run deploy
+```
+
+```bash
+cd email-worker && npm run deploy
+```
+
+Then move the spam that is already in the inbox (optional, see the script header):
+
+```bash
+cd web && npx wrangler d1 execute orange-inbox --remote --file ../db/scripts/0004_backfill_spam.sql
+```
+
+To test, send yourself a message containing the
+[GTUBE](https://spamassassin.apache.org/gtube/) string from an address that is
+not in your contacts. It must land in Spam. Verdicts appear in
+`npx wrangler tail orange-inbox-email` as `SPAM[reasons]`.
+
 ## API token permissions used so far
 
 Account: Workers Scripts Edit, D1 Edit, Workers R2 Storage Edit, Workers KV

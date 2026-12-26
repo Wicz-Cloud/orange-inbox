@@ -5,6 +5,8 @@ export interface ThreadMatch {
   threadId: string;
   isNew: boolean;
   subjectNormalized: string;
+  // How an existing thread was found; unset for new threads.
+  matchedBy?: "references" | "subject";
 }
 
 const SUBJECT_FALLBACK_WINDOW_S = 60 * 60 * 24 * 14; // 14 days
@@ -53,7 +55,7 @@ export async function findOrCreateThread(
         )
         .bind(mailboxId, ...candidates)
         .first<{ thread_id: string }>();
-      if (hit) return { threadId: hit.thread_id, isNew: false, subjectNormalized };
+      if (hit) return { threadId: hit.thread_id, isNew: false, subjectNormalized, matchedBy: "references" };
     }
   }
 
@@ -67,7 +69,7 @@ export async function findOrCreateThread(
       )
       .bind(mailboxId, subjectNormalized, cutoff)
       .first<{ id: string }>();
-    if (subjMatch) return { threadId: subjMatch.id, isNew: false, subjectNormalized };
+    if (subjMatch) return { threadId: subjMatch.id, isNew: false, subjectNormalized, matchedBy: "subject" };
   }
 
   return { threadId: crypto.randomUUID(), isNew: true, subjectNormalized };

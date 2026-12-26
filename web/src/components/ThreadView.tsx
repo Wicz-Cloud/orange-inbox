@@ -13,6 +13,7 @@ import ExecutableAttachment from "./ExecutableAttachment";
 import MessageThread, { type MessageSummary } from "./MessageThread";
 import ReplySplitButton from "./ReplySplitButton";
 import RelativeTime from "./RelativeTime";
+import SpamBanner from "./SpamBanner";
 import ThreadActions from "./ThreadActions";
 import ThreadNotes from "./ThreadNotes";
 import ThreadSummary from "./ThreadSummary";
@@ -193,6 +194,14 @@ export default function ThreadView({
         </div>
       </header>
 
+      {thread.spam_at != null && (
+        <SpamBanner
+          messageId={lastInbound?.id ?? null}
+          fromAddr={lastInbound?.from_addr ?? ""}
+          reasons={parseSpamReasons(thread.spam_reasons)}
+        />
+      )}
+
       {worthSummarising && <ThreadSummary threadId={thread.id} />}
 
       {thread.muted === 1 && (
@@ -244,6 +253,15 @@ export default function ThreadView({
       />
     </article>
   );
+}
+
+function parseSpamReasons(json: string | null): string[] {
+  try {
+    const v: unknown = JSON.parse(json ?? "[]");
+    return Array.isArray(v) ? v.filter((r): r is string => typeof r === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 // Default-expanded heuristic: short threads (≤2 messages) start fully open
