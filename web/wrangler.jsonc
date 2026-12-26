@@ -84,7 +84,9 @@
     "VAPID_SUBJECT": "mailto:admin@ciunowicz.com",
     // AI calls allowed per UTC day, counted together with the email Worker. Keep
     // the value in email-worker/wrangler.jsonc the same. "0" = no AI calls.
-    "AI_DAILY_LIMIT": "250"
+    "AI_DAILY_LIMIT": "250",
+    // Public hostname, for links in Discord alerts.
+    "APP_HOST": "mail.ciunowicz.com"
   }
 
   // INTERNAL_SECRET and VAPID_PRIVATE_KEY are provisioned as Worker secrets

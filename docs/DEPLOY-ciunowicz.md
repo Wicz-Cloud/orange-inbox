@@ -102,6 +102,9 @@ Tick each box; Phase 3 starts only after all are done.
 - [ ] `APPROVAL_WEBHOOK_URL` (plain Discord webhook URL) on web: posts when a kid's
       email needs approval. No names, addresses or subjects are sent.
 
+New-mail alerts need no secret: each person adds their own webhook in Settings →
+Notifications. They cover mailboxes that person owns, except kid-safe ones.
+
 ## DMARC
 
 Stops other people sending mail that claims to be from `@ciunowicz.com`. Email

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCtx, getDb, getEnv } from "@/lib/db";
+import { alertNewMail } from "@/lib/discord";
 import {
   markSubscriptionUsed,
   pruneSubscription,
@@ -49,6 +50,20 @@ export async function POST(req: NextRequest) {
     const b = (await req.json().catch(() => null)) as Body | null;
     if (!b?.mailboxId) {
       return NextResponse.json({ error: "mailbox_id_required" }, { status: 400 });
+    }
+
+    // Independent of Web Push, so it runs before the push early returns.
+    if (b.threadId && b.messageId && b.fromAddr) {
+      getCtx().waitUntil(
+        alertNewMail({
+          mailboxId: b.mailboxId,
+          threadId: b.threadId,
+          messageId: b.messageId,
+          fromAddr: b.fromAddr,
+          fromName: b.fromName ?? null,
+          subject: b.subject ?? null,
+        }),
+      );
     }
 
     if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) {

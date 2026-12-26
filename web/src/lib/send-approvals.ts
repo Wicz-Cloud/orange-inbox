@@ -1,5 +1,5 @@
-import { postApprovalAlert } from "./approval-webhook";
 import { getCtx, getDb } from "./db";
+import { postApprovalAlert } from "./discord";
 import { htmlToText } from "./html-text";
 import { findIdentity } from "./identities";
 import { parsePatterns } from "./kid-safe";
