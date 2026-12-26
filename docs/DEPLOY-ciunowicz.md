@@ -213,7 +213,7 @@ A mailbox marked kid-safe has one list of approved contacts that works both ways
   (any domain in the app) are always allowed.
 - **In:** mail from anyone not on it goes to `held@`, which only admins can read.
 
-To change it: hover the mailbox in the sidebar → manage → **Kid-safe**. Enter
+To change it: Settings → Mailbox access → the kid's mailbox → **Kid-safe**. Enter
 exact addresses, or `@school.org` for everyone at that domain. Avoid public
 providers such as `@gmail.com`: that approves every Gmail user. The limit belongs
 to the mailbox, so it also applies when a parent sends from a kid's address.

@@ -25,6 +25,7 @@ import { APP_VERSION } from "@/lib/version";
 import AddMailboxDialog from "./AddMailboxDialog";
 import AuditLogView from "./AuditLogView";
 import InboxLayoutEditor from "./InboxLayoutEditor";
+import KidSafeSection from "./KidSafeSection";
 import LabelChip from "./LabelChip";
 import PushNotificationToggle from "./PushNotificationToggle";
 import RichTextEditor from "./RichTextEditor";
@@ -1292,6 +1293,7 @@ function MailboxAccessRow({ identity }: { identity: Identity }) {
           {actionError}
         </div>
       )}
+      <KidSafeSection mailboxId={mailboxId} label={label} />
     </div>
   );
 }

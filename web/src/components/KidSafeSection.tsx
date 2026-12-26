@@ -7,9 +7,9 @@ interface Settings {
   patterns: string[];
 }
 
-// Approved-contacts editor inside the Manage mailbox dialog. Admin-only, like
-// the dialog; the API enforces it.
-export default function KidSafeSection({ mailboxId }: { mailboxId: string }) {
+// Approved-contacts editor for one mailbox in Settings → Mailbox access.
+// Admin-only, like that section; the API enforces it.
+export default function KidSafeSection({ mailboxId, label }: { mailboxId: string; label: string }) {
   const [restricted, setRestricted] = useState(false);
   const [text, setText] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -60,12 +60,13 @@ export default function KidSafeSection({ mailboxId }: { mailboxId: string }) {
   }
 
   return (
-    <section className="px-4 py-3 space-y-2">
+    <section className="px-4 py-3 space-y-2 border-t border-neutral-200 dark:border-neutral-800">
       <div className="text-xs uppercase tracking-wider text-neutral-600 dark:text-neutral-400">Kid-safe</div>
       <label className="flex items-center gap-2 text-sm text-neutral-700 dark:text-neutral-300">
         <input
           type="checkbox"
           checked={restricted}
+          aria-label={`Approved contacts only for ${label}`}
           disabled={!loaded}
           onChange={e => {
             setRestricted(e.target.checked);
@@ -105,7 +106,7 @@ export default function KidSafeSection({ mailboxId }: { mailboxId: string }) {
           type="button"
           onClick={save}
           disabled={isPending || !loaded}
-          aria-label="Save kid-safe settings"
+          aria-label={`Save kid-safe settings for ${label}`}
           className="rounded-md bg-[var(--color-brand)] px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
         >
           Save
