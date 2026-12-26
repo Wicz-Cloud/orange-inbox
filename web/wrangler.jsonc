@@ -78,8 +78,8 @@
   // ACCESS_*: which Cloudflare Access tokens to accept. Neither is secret. While
   // either is empty nobody can sign in, and `npm run deploy` refuses to run.
   "vars": {
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": "",
+    "ACCESS_TEAM_DOMAIN": "https://wiczfam.cloudflareaccess.com",
+    "ACCESS_AUD": "bf1f58c162fc3a2df95ca06064c1954fd72d47dde5c07a8baf7adac852733c44",
     "VAPID_PUBLIC_KEY": "BKKkyBAnP3HS90LuZC0QZ3teY7RXONYZUFr3QAMLC9x3Bb_ihQsbUMVlf6ojMOY4XZc7UEQRHx2MYdia8ltddn4",
     "VAPID_SUBJECT": "mailto:admin@ciunowicz.com"
   }
