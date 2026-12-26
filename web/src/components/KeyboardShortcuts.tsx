@@ -211,6 +211,10 @@ export default function KeyboardShortcuts() {
           clearSelection();
           e.preventDefault();
           return;
+        case "!":
+          clickAction("spam");
+          e.preventDefault();
+          return;
         case "#":
           clickAction("delete");
           e.preventDefault();

@@ -74,6 +74,107 @@ export async function blockSenderAndArchiveThread(
   ]);
 }
 
+// The latest inbound message of a thread the user can open. Its sender is the
+// one a spam report is about.
+export async function lastInboundForUser(
+  userId: string,
+  threadId: string,
+): Promise<MessageContext | null> {
+  const access = await getDb()
+    .prepare(
+      `SELECT ti.mailbox_id FROM threads_index ti
+         JOIN user_mailbox_access uma ON uma.mailbox_id = ti.mailbox_id AND uma.user_id = ?
+        WHERE ti.thread_id = ?`,
+    )
+    .bind(userId, threadId)
+    .first<{ mailbox_id: string }>();
+  if (!access) return null;
+  const mailDb = await getMailDbForThread(threadId);
+  const row = await mailDb
+    .prepare(
+      `SELECT id, from_addr FROM messages
+        WHERE thread_id = ? AND direction = 'inbound'
+        ORDER BY date DESC LIMIT 1`,
+    )
+    .bind(threadId)
+    .first<{ id: string; from_addr: string }>();
+  if (!row) return null;
+  return { messageId: row.id, threadId, mailboxId: access.mailbox_id, fromAddr: row.from_addr };
+}
+
+// What a report changed, so Undo can put exactly that back.
+export interface SpamUndo {
+  archived: boolean;
+  unblock: boolean;
+  retrust: boolean;
+}
+
+// File the thread in Spam and block its sender. Spam often forges the family's
+// own addresses; blocking one would hide real mail from that person, so those
+// are filed without a block.
+export async function reportSpam(ctx: MessageContext, userId: string): Promise<SpamUndo> {
+  const addr = ctx.fromAddr.trim().toLowerCase();
+  const before = await getDb()
+    .prepare(
+      `SELECT
+         (SELECT archived FROM threads_index WHERE thread_id = ?1) AS archived,
+         EXISTS (SELECT 1 FROM blocked_senders WHERE mailbox_id = ?2 AND addr = ?3) AS blocked,
+         EXISTS (SELECT 1 FROM trusted_senders WHERE mailbox_id = ?2 AND addr = ?3) AS trusted,
+         EXISTS (SELECT 1 FROM mailboxes m JOIN domains d ON d.id = m.domain_id
+                  WHERE lower(m.local_part || '@' || d.name) = ?3) AS own`,
+    )
+    .bind(ctx.threadId, ctx.mailboxId, addr)
+    .first<{ archived: number; blocked: number; trusted: number; own: number }>();
+  const own = before?.own === 1;
+
+  await flagMessageAsSpamReported(ctx, userId);
+  if (!own) await blockSenderAndArchiveThread(ctx);
+  await fileThreadAsSpam(ctx.threadId);
+
+  return {
+    archived: before?.archived === 1,
+    unblock: !own && before?.blocked !== 1,
+    retrust: !own && before?.trusted === 1,
+  };
+}
+
+// Unlike markNotSpam, this doesn't start trusting the sender: a mis-click says
+// nothing about them.
+export async function undoReportSpam(ctx: MessageContext, undo: SpamUndo): Promise<void> {
+  const addr = ctx.fromAddr.trim().toLowerCase();
+  const db = getDb();
+  const mailDb = await getMailDbForThread(ctx.threadId);
+  await mailDb
+    .prepare("UPDATE messages SET spam_reported_by_user_id = NULL WHERE id = ?")
+    .bind(ctx.messageId)
+    .run();
+  const statements = [
+    db
+      .prepare(
+        "UPDATE threads_index SET spam_at = NULL, spam_reasons = NULL, archived = ? WHERE thread_id = ?",
+      )
+      .bind(undo.archived ? 1 : 0, ctx.threadId),
+  ];
+  if (undo.unblock) {
+    statements.push(
+      db
+        .prepare("DELETE FROM blocked_senders WHERE mailbox_id = ? AND addr = ?")
+        .bind(ctx.mailboxId, addr),
+    );
+  }
+  if (undo.retrust) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO trusted_senders (mailbox_id, addr) VALUES (?, ?)
+           ON CONFLICT (mailbox_id, addr) DO NOTHING`,
+        )
+        .bind(ctx.mailboxId, addr),
+    );
+  }
+  await db.batch(statements);
+}
+
 // File the thread in Spam, which also starts its retention clock.
 export async function fileThreadAsSpam(threadId: string): Promise<void> {
   await getDb()

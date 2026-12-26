@@ -36,9 +36,8 @@ const SWIPE_MAX_VERTICAL_PX = 30;
 const SWIPE_UNDO_SECONDS = 5;
 
 // sessionStorage key prefix for thread-list scroll memory. We key on
-// scope+pathname+search so each filtered view (e.g. ?view=quiet_humans) has
-// its own remembered scroll position. The detail page lives under the same
-// scope path, so coming back to the list naturally restores its position.
+// scope+search so each filtered view (e.g. ?view=quiet_humans) has its own
+// remembered scroll position.
 const SCROLL_KEY_PREFIX = "orange-inbox:threadlist-scroll:";
 const SCROLL_SAVE_DEBOUNCE_MS = 120;
 
@@ -160,14 +159,17 @@ export default function ThreadList({ threads: rawThreads, scope, activeThreadId,
   const categoryTabsEnabled = showsCategoryTabs(scope);
 
   // Scroll memory — the <ul> is the scroller. We persist its scrollTop to
-  // sessionStorage keyed by the current pathname+search so navigating into a
-  // thread and back restores position without bleeding across mailboxes or
-  // triage tabs.
+  // sessionStorage per list view. Opening a thread changes the URL (and drops
+  // its ?view=) while this same list stays on screen, so the key only follows
+  // the URL on list pages; otherwise every click would jump back to the top.
   const listRef = useRef<HTMLUListElement>(null);
-  const scrollKey = useMemo(
-    () => `${SCROLL_KEY_PREFIX}${pathname}?${searchParams.toString()}`,
-    [pathname, searchParams],
-  );
+  const onThreadPage = pathname.split("/").length > 3;
+  const scopePrefix = `${SCROLL_KEY_PREFIX}${scope}?`;
+  const viewKey = `${scopePrefix}${searchParams.toString()}`;
+  const [scrollKey, setScrollKey] = useState(viewKey);
+  if (scrollKey !== viewKey && (!onThreadPage || !scrollKey.startsWith(scopePrefix))) {
+    setScrollKey(viewKey);
+  }
 
   // Restore on mount / whenever the scroll key changes (e.g. user toggles
   // triage tab, which swaps the scope filter and remounts threads). Done in
@@ -329,6 +331,14 @@ export default function ThreadList({ threads: rawThreads, scope, activeThreadId,
     void runBulk(id => fetch(`/api/threads/${id}`, { method: "DELETE" }));
   }
 
+  function bulkSpam() {
+    if (selected.size === 0 || bulkBusy) return;
+    const n = selected.size;
+    if (!confirm(`Move ${n} conversation${n === 1 ? "" : "s"} to Spam and block the sender${n === 1 ? "" : "s"}?`)) return;
+    dismissed.dismissMany(Array.from(selected));
+    void runBulk(id => fetch(`/api/threads/${id}/spam`, { method: "POST" }));
+  }
+
   function bulkMarkRead() {
     void runBulk(id =>
       fetch(`/api/threads/${id}`, {
@@ -455,6 +465,16 @@ export default function ThreadList({ threads: rawThreads, scope, activeThreadId,
             >
               Archive
             </button>
+            {scope !== "spam" && (
+              <button
+                type="button"
+                onClick={bulkSpam}
+                disabled={bulkBusy}
+                className="rounded-md border border-neutral-300 dark:border-neutral-700 px-2.5 py-1 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-900 disabled:opacity-50"
+              >
+                Spam
+              </button>
+            )}
             <button
               type="button"
               onClick={bulkMarkRead}

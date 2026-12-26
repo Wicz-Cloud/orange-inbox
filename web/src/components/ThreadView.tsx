@@ -134,6 +134,7 @@ export default function ThreadView({
             initialArchived={thread.archived === 1}
             initialMuted={thread.muted === 1}
             initialPinned={thread.pinned === 1}
+            canReportSpam={lastInbound != null && thread.spam_at == null}
             initialFollowUpEnabled={thread.follow_up_enabled === 1}
             initialFollowUpMinutes={
               thread.follow_up_minutes ??

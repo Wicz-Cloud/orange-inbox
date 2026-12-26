@@ -170,6 +170,7 @@ function KeyboardShortcutsSection() {
           <ul className="space-y-1">
             <ShortcutRow keys={["e"]} desc="Archive" />
             <ShortcutRow keys={["h"]} desc="Follow-up on / off" />
+            <ShortcutRow keys={["!"]} desc="Report spam" />
             <ShortcutRow keys={["#"]} desc="Delete" />
             <ShortcutRow keys={["s"]} desc="Star / unstar" />
             <ShortcutRow keys={["l"]} desc="Apply label" />
@@ -407,6 +408,10 @@ function OrganizingSection() {
         <li>
           <span className="font-medium">Star</span> and <span className="font-medium">Archive</span> from the
           thread header. Archived threads stay searchable but leave the inbox.
+        </li>
+        <li>
+          <span className="font-medium">Report spam</span> from the thread header moves the conversation to
+          Spam and blocks the sender. Changed your mind later? Open it in Spam and choose Not spam.
         </li>
         <li>
           <span className="font-medium">Labels</span> — apply via the label
