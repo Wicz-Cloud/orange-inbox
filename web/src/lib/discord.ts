@@ -59,7 +59,7 @@ export function codeSpan(text: string, max: number): string {
 
 export function newMailContent(m: NewMail): string {
   const from = m.fromName?.trim() ? `${m.fromName.trim()} <${m.fromAddr}>` : m.fromAddr;
-  const link = appUrl(`/inbox/${m.mailboxId}#thread-${m.threadId}`);
+  const link = appUrl(`/inbox/${m.mailboxId}/${m.threadId}`);
   return `New mail from ${codeSpan(from, 120)}\n${codeSpan(m.subject || "(no subject)", 200)}\n${link.trim()}`;
 }
 

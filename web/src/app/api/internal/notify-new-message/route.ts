@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
 
     const title = b.fromName?.trim() || b.fromAddr || "New mail";
     const body = (b.subject || "(no subject)").slice(0, 140);
-    const url = b.threadId ? `/inbox/${b.mailboxId}#thread-${b.threadId}` : `/inbox/${b.mailboxId}`;
+    const url = b.threadId ? `/inbox/${b.mailboxId}/${b.threadId}` : `/inbox/${b.mailboxId}`;
     const basePayload = {
       title,
       body,

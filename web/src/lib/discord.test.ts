@@ -44,7 +44,7 @@ it("describes new mail with a link to it", () => {
       mailboxId: "mb", threadId: "t", messageId: "m",
       fromAddr: "a@x.com", fromName: "Ann", subject: null,
     }),
-  ).toBe("New mail from `Ann <a@x.com>`\n`(no subject)`\nhttps://mail.test/inbox/mb#thread-t");
+  ).toBe("New mail from `Ann <a@x.com>`\n`(no subject)`\nhttps://mail.test/inbox/mb/t");
 });
 
 it("keeps approval alerts generic", async () => {
