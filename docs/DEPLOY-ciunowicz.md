@@ -98,7 +98,9 @@ Tick each box; Phase 3 starts only after all are done.
 
 ### Worker secrets still to set
 
-- [ ] `ALERT_WEBHOOK_URL` (Discord webhook) on both Workers, see README "Operational alerts".
+- [ ] `ALERT_WEBHOOK_URL` (Discord webhook URL plus `/slack`) on both Workers, see README "Operational alerts".
+- [ ] `APPROVAL_WEBHOOK_URL` (plain Discord webhook URL) on web: posts when a kid's
+      email needs approval. No names, addresses or subjects are sent.
 
 ## DMARC
 

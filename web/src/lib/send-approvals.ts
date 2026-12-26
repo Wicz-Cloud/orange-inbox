@@ -1,3 +1,4 @@
+import { postApprovalAlert } from "./approval-webhook";
 import { getCtx, getDb } from "./db";
 import { htmlToText } from "./html-text";
 import { findIdentity } from "./identities";
@@ -106,6 +107,7 @@ export async function requestApproval(
       },
     ),
   );
+  getCtx().waitUntil(postApprovalAlert());
   return id;
 }
 
