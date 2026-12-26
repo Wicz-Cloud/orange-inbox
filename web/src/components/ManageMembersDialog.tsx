@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { MailboxRow } from "@/lib/queries";
+import KidSafeSection from "./KidSafeSection";
 
 interface Member {
   user_id: string;
@@ -286,6 +287,8 @@ export default function ManageMembersDialog({
               </button>
             </div>
           </section>
+
+          <KidSafeSection mailboxId={mailboxId} />
 
           {/* Members */}
           <section className="px-4 py-3">

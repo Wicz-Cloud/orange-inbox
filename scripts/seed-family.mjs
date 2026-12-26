@@ -7,7 +7,8 @@
 // UI keeps working on the result.
 //
 // Per-person "allow": ["nana@example.com", "@school.org"] sets that kid's
-// inbound allowlist (kids only); other senders land in the admin-only held@ mailbox.
+// approved contacts (kids only). They can only email these and the family, and mail
+// from anyone else lands in the admin-only held@ mailbox.
 //
 // Usage: node scripts/seed-family.mjs [--print | --local | --remote]
 //   --print   write the SQL to stdout only (default)

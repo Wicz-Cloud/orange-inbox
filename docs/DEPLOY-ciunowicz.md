@@ -25,13 +25,14 @@ the Access application. `workers.dev` stays off as a second layer.
 Outbound mail uses the default `send_email` binding. No other provider is
 configured.
 
-> **Do not onboard `ciunowicz.com` to Email _Sending_.** The kids' outbound
-> whitelist is nothing more than Cloudflare only delivering to verified
-> destination addresses, and the app has no check of its own. With just Email
-> Routing on the domain that still holds on the Paid plan. A Paid account with an
-> onboarded sending domain can mail
-> [any recipient](https://developers.cloudflare.com/email-service/platform/limits/#verified-destination-addresses),
-> and so could every kid.
+The app only lets a kid's mailbox email approved contacts and family addresses
+(see "Kids' approved contacts"). With just Email Routing on the domain,
+Cloudflare adds a second limit: it only delivers to verified destination
+addresses, for everyone. Onboarding `ciunowicz.com` to Email _Sending_ lifts that
+one, so adults can mail
+[any recipient](https://developers.cloudflare.com/email-service/platform/limits/#verified-destination-addresses);
+the kids stay limited by the app. Deploy the web Worker with that check before
+onboarding.
 
 ## Fresh-account deploy order
 
@@ -90,10 +91,10 @@ Tick each box; Phase 3 starts only after all are done.
 - [ ] Routing rules → Catch-all → Action **Send to a Worker** → `orange-inbox-email` → enable.
 - [ ] Set up DMARC, see "DMARC" below.
 
-### f. Email Routing → Destination addresses (the outbound whitelist)
+### f. Email Routing → Destination addresses
 
-- [ ] Add and verify each approved outside contact (grandparents, etc.). A
-      kid can only send to addresses on this list.
+- [ ] Unless the domain is onboarded to Email Sending, add and verify each outside
+      contact anyone here writes to. Cloudflare refuses mail to anyone else.
 
 ### Worker secrets still to set
 
@@ -203,6 +204,24 @@ cd web && npx wrangler rollback
 
 Use `cd email-worker` for the other Worker. This doesn't undo migrations.
 
+## Kids' approved contacts
+
+A mailbox marked kid-safe has one list of approved contacts that works both ways:
+
+- **Out:** the app refuses to send to anyone not on it, including Cc, Bcc,
+  scheduled mail, calendar invites and RSVPs, and auto-replies. Family addresses
+  (any domain in the app) are always allowed.
+- **In:** mail from anyone not on it goes to `held@`, which only admins can read.
+
+To change it: hover the mailbox in the sidebar → manage → **Kid-safe**. Enter
+exact addresses, or `@school.org` for everyone at that domain. Avoid public
+providers such as `@gmail.com`: that approves every Gmail user. The limit belongs
+to the mailbox, so it also applies when a parent sends from a kid's address.
+
+To add a kid, add them to `family.json` with `"role": "kid"` and run
+`node scripts/seed-family.mjs --remote`, then add their address to the Access
+policy. Re-running the script only adds contacts, it never removes any.
+
 ## Spam filter
 
 New mail is scored on arrival (`email-worker/src/spam.ts`). At 5 points or more
@@ -250,7 +269,3 @@ Storage Edit, Account Settings Read. User: User Details Read.
 Needed for redeploying web with the custom-domain route: Zone → Workers Routes
 Edit (and Zone → DNS Edit if the domain must be re-created) on ciunowicz.com.
 
-## Pending (filled in by later phases)
-
-Family mailboxes, kid-safe inbound, updates, how to add a kid, how to
-approve a contact.

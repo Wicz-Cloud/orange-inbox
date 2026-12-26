@@ -3,6 +3,7 @@ import { UnauthenticatedError, requireUser } from "@/lib/auth";
 import { updateRsvpStatus } from "@/lib/calendar";
 import { getDb, getEnv } from "@/lib/db";
 import { fullAddress } from "@/lib/identities";
+import { unapprovedMessage, unapprovedRecipients } from "@/lib/kid-safe";
 import { getActiveMailDbs } from "@/lib/mail-db";
 
 // Calendar invite RSVP (#70). The reader's CalendarEventCard POSTs here with
@@ -70,6 +71,14 @@ export async function POST(
       return NextResponse.json(
         { error: "no_uid", message: "Invite has no UID; can't compose a reply." },
         { status: 400 },
+      );
+    }
+
+    const refused = await unapprovedRecipients(found.mailboxId, [found.organizer]);
+    if (refused.length > 0) {
+      return NextResponse.json(
+        { error: "recipient_not_allowed", message: unapprovedMessage(refused) },
+        { status: 403 },
       );
     }
 

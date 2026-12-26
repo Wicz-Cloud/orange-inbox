@@ -1,5 +1,6 @@
 import { getDb, getEnv } from "./db";
 import { fullAddress } from "./identities";
+import { unapprovedMessage, unapprovedRecipients } from "./kid-safe";
 import { getActiveMailDbs, getMailDbForThread } from "./mail-db";
 
 // One-click unsubscribe action, shared between the per-message API
@@ -203,6 +204,10 @@ async function sendMailtoUnsubscribe(
       "bad_mailto",
       "mailto: unsubscribe URL has no recipient.",
     );
+  }
+  const refused = await unapprovedRecipients(ctx.mailboxId, [parsed.recipients[0]]);
+  if (refused.length > 0) {
+    throw new UnsubscribeError("recipient_not_allowed", unapprovedMessage(refused));
   }
   const env = getEnv();
   const fromAddr = fullAddress({
