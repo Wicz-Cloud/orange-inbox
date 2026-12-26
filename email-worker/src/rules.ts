@@ -136,7 +136,11 @@ async function applyActions(
 // Mirror of the apply-label flow in web/src/app/api/threads/[id]/labels/route.ts:
 // per-message message_labels in the mail DB plus the (thread, label)
 // denormalisation in the control-DB thread_labels cache.
-async function applyLabel(env: Env, ctx: EvalContext, labelId: string): Promise<void> {
+export async function applyLabel(
+  env: Env,
+  ctx: Pick<EvalContext, "mailDb" | "threadId">,
+  labelId: string,
+): Promise<void> {
   // Drop the action silently if the label's gone missing — better than
   // failing the whole inbound. The user can fix the rule later.
   const label = await env.DB

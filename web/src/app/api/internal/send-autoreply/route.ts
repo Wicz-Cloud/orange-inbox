@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getEnv } from "@/lib/db";
+import { unapprovedRecipients } from "@/lib/kid-safe";
 
 interface Body {
   mailboxId?: string;
@@ -65,6 +66,10 @@ export async function POST(req: NextRequest) {
       .first<MailboxRow>();
     if (!mailbox) {
       return NextResponse.json({ error: "mailbox_not_found" }, { status: 404 });
+    }
+
+    if ((await unapprovedRecipients(b.mailboxId, [b.toAddr])).length > 0) {
+      return NextResponse.json({ ok: false, skipped: "recipient_not_allowed" });
     }
 
     const fromAddr = `${mailbox.local_part}@${mailbox.domain_name}`;

@@ -25,6 +25,7 @@ import { APP_VERSION } from "@/lib/version";
 import AddMailboxDialog from "./AddMailboxDialog";
 import AuditLogView from "./AuditLogView";
 import InboxLayoutEditor from "./InboxLayoutEditor";
+import KidSafeSection from "./KidSafeSection";
 import LabelChip from "./LabelChip";
 import PushNotificationToggle from "./PushNotificationToggle";
 import RichTextEditor from "./RichTextEditor";
@@ -169,7 +170,7 @@ export default function SettingsManager({
             </div>
           )}
           <div data-settings-section>
-            <LabelsSection id="labels" initialLabels={initialLabels} />
+            <LabelsSection id="labels" initialLabels={initialLabels} isAdmin={isAdmin} />
           </div>
           <div data-settings-section>
             <RulesSection
@@ -1292,6 +1293,7 @@ function MailboxAccessRow({ identity }: { identity: Identity }) {
           {actionError}
         </div>
       )}
+      <KidSafeSection mailboxId={mailboxId} label={label} />
     </div>
   );
 }
@@ -1476,7 +1478,15 @@ function AddDomainForm() {
   );
 }
 
-function LabelsSection({ id, initialLabels }: { id: string; initialLabels: LabelRow[] }) {
+function LabelsSection({
+  id,
+  initialLabels,
+  isAdmin,
+}: {
+  id: string;
+  initialLabels: LabelRow[];
+  isAdmin: boolean;
+}) {
   const router = useRouter();
   const [labels, setLabels] = useState<LabelRow[]>(initialLabels);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -1563,6 +1573,23 @@ function LabelsSection({ id, initialLabels }: { id: string; initialLabels: Label
     });
   }
 
+  function setAutoApply(l: LabelRow, on: boolean) {
+    setActionError(null);
+    startTransition(async () => {
+      const res = await fetch(`/api/labels/${l.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ auto_apply: on }),
+      });
+      if (!res.ok) {
+        const b = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(b.error ?? `Failed (${res.status})`);
+        return;
+      }
+      await refresh();
+    });
+  }
+
   function remove(l: LabelRow) {
     if (!confirm(`Delete label "${l.name}"? It will be removed from all threads.`)) {
       return;
@@ -1638,6 +1665,21 @@ function LabelsSection({ id, initialLabels }: { id: string; initialLabels: Label
                     )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
+                    {isAdmin && (
+                      <label
+                        title="Let AI add this label to new mail that fits its name"
+                        className="flex items-center gap-1.5 text-xs text-neutral-600 dark:text-neutral-400"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={l.auto_apply === 1}
+                          disabled={isPending}
+                          onChange={e => setAutoApply(l, e.target.checked)}
+                          aria-label={`Apply ${l.name} automatically`}
+                        />
+                        Auto
+                      </label>
+                    )}
                     <button
                       type="button"
                       onClick={() => startEdit(l)}

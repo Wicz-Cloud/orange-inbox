@@ -1,3 +1,4 @@
+import { takeAiBudget } from "./ai-budget";
 import { getDb, getEnv } from "./db";
 import { getThreadDetail, type ThreadMessage } from "./queries";
 
@@ -64,6 +65,7 @@ export async function getThreadSummary(
   // No AI binding (e.g. local dev without Workers AI) — degrade silently to any
   // stale cached summary, else nothing.
   if (!env.AI) return cached?.summary ?? null;
+  if (!(await takeAiBudget())) return cached?.summary ?? null;
 
   let summary: string | null = null;
   try {

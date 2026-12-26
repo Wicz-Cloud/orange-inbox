@@ -29,6 +29,7 @@ import {
 import { listIdentities } from "@/lib/identities";
 import { listDraftsForUser } from "@/lib/drafts";
 import { listSavedSearches } from "@/lib/saved-searches";
+import { countPendingApprovals } from "@/lib/send-approvals";
 import { listInboxLayouts } from "@/lib/inbox-layouts";
 import { getUserPreferences } from "@/lib/preferences";
 import Sidebar from "@/components/Sidebar";
@@ -77,6 +78,7 @@ export default async function InboxLayout({
     cookieStore,
     headerStore,
     assignedCount,
+    approvalCount,
   ] = await Promise.all([
     listDomainsForUser(user.id),
     listMailboxesForUser(user.id),
@@ -89,6 +91,7 @@ export default async function InboxLayout({
     // Sidebar badge for "Assigned to me" — keep with the rest of the layout
     // data fetches so it's a single round-trip from the layout's perspective.
     countAssignedToUser(user.id),
+    user.is_admin ? countPendingApprovals() : 0,
   ]);
   const sidebarCollapsed = cookieStore.get("sidebar-collapsed")?.value === "1";
 
@@ -134,6 +137,8 @@ export default async function InboxLayout({
     "aliases",
     "calendar",
     "scheduled",
+    // Kids' emails to new contacts, waiting for an admin (0060).
+    "approvals",
     // Follow-ups (issue #26): threads the user opted into follow-up that
     // have passed the per-thread day threshold without a reply. Listing
     // logic lives in queries.ts → listDueFollowups.
@@ -195,6 +200,7 @@ export default async function InboxLayout({
     effectiveScope === "aliases" ||
     effectiveScope === "calendar" ||
     effectiveScope === "scheduled" ||
+    effectiveScope === "approvals" ||
     isLayoutScope ||
     isBoardView;
   const mailboxId =
@@ -308,7 +314,8 @@ export default async function InboxLayout({
     effectiveScope !== "subscriptions" &&
     effectiveScope !== "aliases" &&
     effectiveScope !== "calendar" &&
-    effectiveScope !== "scheduled"
+    effectiveScope !== "scheduled" &&
+    effectiveScope !== "approvals"
   ) {
     return (
       <ToastProvider>
@@ -331,6 +338,7 @@ export default async function InboxLayout({
                 inboxLayouts={inboxLayouts}
                 initialSmartOpen={smartMailboxesOpen}
                 assignedCount={assignedCount}
+                approvalCount={approvalCount}
               />
             }
             topBar={<TopBar mailboxes={[]} scope={effectiveScope} />}
@@ -479,6 +487,7 @@ export default async function InboxLayout({
                 initialSmartOpen={smartMailboxesOpen}
                 initialLayoutsOpen={inboxLayoutsOpen}
                 assignedCount={assignedCount}
+                approvalCount={approvalCount}
                 sectionBody={sectionBody}
               />
             }

@@ -508,6 +508,21 @@ self.addEventListener('push', (e) => {
     return;
   }
 
+  // Approval requests and their outcome (lib/send-approvals.ts). Tap to open;
+  // no one-tap approve, so the message gets read first.
+  if (p.approvalId) {
+    e.waitUntil(
+      self.registration.showNotification(title, {
+        body,
+        icon: '/icon-192.png',
+        badge: '/icon-192.png',
+        data: { url },
+        tag: `approval-${p.approvalId}`,
+      }),
+    );
+    return;
+  }
+
   // Use threadId as the tag so subsequent pushes from the same conversation
   // *replace* the previous one rather than stacking. Falls back to a per-
   // message tag when threadId is missing (e.g. legacy payloads).

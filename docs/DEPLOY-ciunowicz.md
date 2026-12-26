@@ -25,13 +25,14 @@ the Access application. `workers.dev` stays off as a second layer.
 Outbound mail uses the default `send_email` binding. No other provider is
 configured.
 
-> **Do not onboard `ciunowicz.com` to Email _Sending_.** The kids' outbound
-> whitelist is nothing more than Cloudflare only delivering to verified
-> destination addresses, and the app has no check of its own. With just Email
-> Routing on the domain that still holds on the Paid plan. A Paid account with an
-> onboarded sending domain can mail
-> [any recipient](https://developers.cloudflare.com/email-service/platform/limits/#verified-destination-addresses),
-> and so could every kid.
+The app only lets a kid's mailbox email approved contacts and family addresses
+(see "Kids' approved contacts"). With just Email Routing on the domain,
+Cloudflare adds a second limit: it only delivers to verified destination
+addresses, for everyone. Onboarding `ciunowicz.com` to Email _Sending_ lifts that
+one, so adults can mail
+[any recipient](https://developers.cloudflare.com/email-service/platform/limits/#verified-destination-addresses);
+the kids stay limited by the app. Deploy the web Worker with that check before
+onboarding.
 
 ## Fresh-account deploy order
 
@@ -90,10 +91,10 @@ Tick each box; Phase 3 starts only after all are done.
 - [ ] Routing rules → Catch-all → Action **Send to a Worker** → `orange-inbox-email` → enable.
 - [ ] Set up DMARC, see "DMARC" below.
 
-### f. Email Routing → Destination addresses (the outbound whitelist)
+### f. Email Routing → Destination addresses
 
-- [ ] Add and verify each approved outside contact (grandparents, etc.). A
-      kid can only send to addresses on this list.
+- [ ] Unless the domain is onboarded to Email Sending, add and verify each outside
+      contact anyone here writes to. Cloudflare refuses mail to anyone else.
 
 ### Worker secrets still to set
 
@@ -203,6 +204,32 @@ cd web && npx wrangler rollback
 
 Use `cd email-worker` for the other Worker. This doesn't undo migrations.
 
+## Kids' approved contacts
+
+A mailbox marked kid-safe has one list of approved contacts that works both ways:
+
+- **Out:** mail to anyone not on it, including Cc, Bcc and scheduled mail, waits
+  for an admin (see below). Calendar invites and RSVPs, auto-replies and quick
+  replies from a notification are refused instead. Family addresses
+  (any domain in the app) are always allowed.
+- **In:** mail from anyone not on it goes to `held@`, which only admins can read.
+
+To change it: Settings → Mailbox access → the kid's mailbox → **Kid-safe**. Enter
+exact addresses, or `@school.org` for everyone at that domain. Avoid public
+providers such as `@gmail.com`: that approves every Gmail user. The limit belongs
+to the mailbox, so it also applies when a parent sends from a kid's address.
+
+When a kid writes to someone new, every admin gets a push notification and a
+count on **Approvals** in the sidebar. **Approve and send** adds the address to
+that list (so it works both ways from then on) and sends the message within about
+a minute. **Don't send** leaves the kid's draft in place. The kid is told either
+way and sees the request under **Scheduled**. Push needs turning on once per
+device in Settings; on an iPhone, add the app to the Home Screen first.
+
+To add a kid, add them to `family.json` with `"role": "kid"` and run
+`node scripts/seed-family.mjs --remote`, then add their address to the Access
+policy. Re-running the script only adds contacts, it never removes any.
+
 ## Spam filter
 
 New mail is scored on arrival (`email-worker/src/spam.ts`). At 5 points or more
@@ -211,6 +238,8 @@ from search and every other view. Nothing is rejected at the door.
 
 - Failing SPF, DKIM and DMARC together is enough on its own. Everything else
   (wording, links, sender tricks, attachments) has to add up.
+- Mail the rules let through gets an AI opinion, see "AI sorting". AI alone can
+  only convict a sender the mailbox has no earlier wanted mail from.
 - Contacts, VIPs, a kid's allowlisted senders and anyone marked **Not spam** skip
   the filter, unless the message fails DMARC.
 - Spam is **permanently deleted after 30 days**. Starred threads and threads
@@ -243,6 +272,39 @@ To test, send yourself a message containing the
 not in your contacts. It must land in Spam. Verdicts appear in
 `npx wrangler tail orange-inbox-email` as `SPAM[reasons]`.
 
+## AI sorting
+
+New mail the spam rules let through is read once by a Workers AI model
+(`email-worker/src/ai-classify.ts`). It gives an opinion on spam, picks the tab
+(Primary, Promotions, …), says whether it needs action, and applies labels that
+have **Auto** ticked in Settings → Labels. It goes by the label's name, so
+"School" or "Bills" works better than "Misc". Mail that arrived earlier is not
+re-sorted.
+
+- **If AI fails** or takes over 10 seconds, the rules decide alone. No mail is
+  lost.
+- **Privacy**: sender, subject, attachment names and the first 3,000 characters
+  go to Cloudflare's model. Cloudflare
+  [doesn't keep or train on it](https://developers.cloudflare.com/workers-ai/platform/data-usage/).
+  Approved mail to a kid-safe mailbox is not sent. Held mail is. The separate
+  AI summary still runs when anyone, kids included, opens a long thread.
+- **Cost**: capped at 250 AI calls a day for everything (sorting, summaries,
+  "add to calendar"). A typical call is roughly 35 to 45 neurons (estimate), so
+  that should stay near the
+  [10,000 free per day](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+  Even a flood of long messages should stay under $0.50 a day. Past the cap, mail
+  still arrives and the rules sort it, and new summaries wait until 00:00 UTC.
+  Change `AI_DAILY_LIMIT` in both `wrangler.jsonc` files; keep them equal.
+- **Turn it off** with `"AI_MODEL": ""` in `email-worker/wrangler.jsonc`.
+- **Watch it** with `npx wrangler tail orange-inbox-email`: each message logs
+  `AI[junk=… category …]`. Calls per day:
+
+```bash
+cd web && npx wrangler d1 execute orange-inbox --remote --command "SELECT * FROM ai_usage ORDER BY day DESC LIMIT 7"
+```
+
+Deploy with the same three commands as the spam filter, in the same order.
+
 ## API token permissions used so far
 
 Account: Workers Scripts Edit, D1 Edit, Workers R2 Storage Edit, Workers KV
@@ -250,7 +312,3 @@ Storage Edit, Account Settings Read. User: User Details Read.
 Needed for redeploying web with the custom-domain route: Zone → Workers Routes
 Edit (and Zone → DNS Edit if the domain must be re-created) on ciunowicz.com.
 
-## Pending (filled in by later phases)
-
-Family mailboxes, kid-safe inbound, updates, how to add a kid, how to
-approve a contact.

@@ -13,6 +13,7 @@ import {
 import { listLabelsForUser } from "@/lib/labels";
 import { getInboxLayout, listInboxLayouts } from "@/lib/inbox-layouts";
 import { listSavedSearches } from "@/lib/saved-searches";
+import ApprovalsManager from "@/components/ApprovalsManager";
 import AliasesManager from "@/components/AliasesManager";
 import CalendarManager from "@/components/CalendarManager";
 import ContactsManager from "@/components/ContactsManager";
@@ -42,6 +43,7 @@ export default async function InboxIndex({
   if (scope === "help") return <HelpManager />;
   if (scope === "calendar") return <CalendarManager />;
   if (scope === "scheduled") return <ScheduledManager />;
+  if (scope === "approvals") return <ApprovalsManager />;
   if (scope === "storage") return <StorageRoute />;
   if (scope === "vips") return <VipsRoute />;
   if (scope === "aliases") return <AliasesRoute />;

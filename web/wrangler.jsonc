@@ -81,7 +81,10 @@
     "ACCESS_TEAM_DOMAIN": "https://wiczfam.cloudflareaccess.com",
     "ACCESS_AUD": "bf1f58c162fc3a2df95ca06064c1954fd72d47dde5c07a8baf7adac852733c44",
     "VAPID_PUBLIC_KEY": "BKKkyBAnP3HS90LuZC0QZ3teY7RXONYZUFr3QAMLC9x3Bb_ihQsbUMVlf6ojMOY4XZc7UEQRHx2MYdia8ltddn4",
-    "VAPID_SUBJECT": "mailto:admin@ciunowicz.com"
+    "VAPID_SUBJECT": "mailto:admin@ciunowicz.com",
+    // AI calls allowed per UTC day, counted together with the email Worker. Keep
+    // the value in email-worker/wrangler.jsonc the same. "0" = no AI calls.
+    "AI_DAILY_LIMIT": "250"
   }
 
   // INTERNAL_SECRET and VAPID_PRIVATE_KEY are provisioned as Worker secrets

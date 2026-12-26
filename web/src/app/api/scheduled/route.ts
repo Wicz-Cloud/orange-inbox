@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { UnauthenticatedError, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { listScheduledForUser } from "@/lib/scheduled";
+import { RecipientsNotAllowedError, SendError, assertRecipientsAllowed } from "@/lib/send";
+import { requestApproval } from "@/lib/send-approvals";
 
 interface ScheduleBody {
   scheduled_for?: number;
@@ -79,6 +81,25 @@ export async function POST(req: NextRequest) {
     };
 
     const kind = b.kind === "undo_send" ? "undo_send" : "scheduled";
+
+    // Exception to the loose validation above: a recipient who needs a parent's
+    // approval is dealt with now, not when the send fails later.
+    try {
+      await assertRecipientsAllowed(
+        b.from_mailbox_id,
+        [b.to, b.cc, b.bcc].flatMap(l => (Array.isArray(l) ? l.map(String) : [])),
+      );
+    } catch (e) {
+      if (!(e instanceof RecipientsNotAllowedError)) throw e;
+      const approvalId = await requestApproval(
+        user,
+        payload,
+        e,
+        kind === "scheduled" ? scheduledFor : null,
+      );
+      return NextResponse.json({ approval_id: approvalId }, { status: 202 });
+    }
+
     const id = crypto.randomUUID();
     await getDb()
       .prepare(
@@ -96,6 +117,9 @@ export async function POST(req: NextRequest) {
 function errorResponse(e: unknown) {
   if (e instanceof UnauthenticatedError) {
     return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+  }
+  if (e instanceof SendError) {
+    return NextResponse.json({ error: e.message, code: e.code }, { status: 400 });
   }
   console.error(e);
   return NextResponse.json({ error: "internal_error" }, { status: 500 });

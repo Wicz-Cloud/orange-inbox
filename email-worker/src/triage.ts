@@ -15,6 +15,7 @@
 // A trained classifier can replace this later by swapping out classify();
 // the call site in store.ts is a single line.
 
+import type { AiVerdict } from "./ai-classify";
 import { categorize } from "./categorize";
 import type { ParsedMessage } from "./types";
 
@@ -68,7 +69,16 @@ const DEFAULT_CONTEXT: TriageContext = {
 export function classify(
   parsed: ParsedMessage,
   ctx: TriageContext = DEFAULT_CONTEXT,
+  ai: AiVerdict | null = null,
 ): TriageResult {
+  // The AI has read the message, so it replaces the keyword guesses (any "?"
+  // counts as an action below, which fits most adverts). A VIP always counts.
+  if (ai) {
+    return {
+      isMarketing: BULK_CATEGORIES.has(ai.category),
+      isActionItem: ai.needsAction || ctx.fromAddrIsVip,
+    };
+  }
   return {
     isMarketing: isMarketing(parsed, ctx),
     isActionItem: isActionItem(parsed, ctx),

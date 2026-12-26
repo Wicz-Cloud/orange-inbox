@@ -14,6 +14,11 @@ export interface Env {
   // value so an attacker-embedded Authentication-Results header is ignored.
   // Empty/unset = fall back to "only the first header" (Cloudflare prepends).
   TRUSTED_AUTHSERV_ID?: string;
+  // Workers AI classifier (ai-classify.ts). Empty/unset model = off.
+  AI?: Ai;
+  AI_MODEL?: string;
+  // AI calls per UTC day across both Workers. Unset = 250, "0" = none.
+  AI_DAILY_LIMIT?: string;
   // Spam filter tuning, see wrangler.jsonc. Unset = defaults (5 / 30).
   SPAM_THRESHOLD?: string;
   SPAM_RETENTION_DAYS?: string;

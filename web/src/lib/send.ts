@@ -9,6 +9,7 @@ import {
   type Identity,
 } from "./identities";
 import { recordSendRecipients } from "./contacts";
+import { unapprovedMessage, unapprovedRecipients } from "./kid-safe";
 import {
   getActiveMailDbs,
   getMailDbForNewThread,
@@ -118,6 +119,11 @@ export async function sendMessage(userId: string, input: SendInput): Promise<Sen
   }
 
   if (input.to.length === 0) throw new SendError("invalid", "At least one recipient is required.");
+  await assertRecipientsAllowed(identity.mailbox_id, [
+    ...input.to,
+    ...(input.cc ?? []),
+    ...(input.bcc ?? []),
+  ]);
 
   const env = getEnv();
   const controlDb = getDb();
@@ -678,6 +684,22 @@ export class SendError extends Error {
   }
 }
 
+export class RecipientsNotAllowedError extends SendError {
+  constructor(public refused: string[]) {
+    super("recipient_not_allowed", unapprovedMessage(refused));
+  }
+}
+
+// Kid-safe mailboxes may only write to approved contacts. Every path that sends
+// mail on a user's behalf must run this or unapprovedRecipients().
+export async function assertRecipientsAllowed(
+  mailboxId: string,
+  recipients: readonly string[],
+): Promise<void> {
+  const refused = await unapprovedRecipients(mailboxId, recipients);
+  if (refused.length > 0) throw new RecipientsNotAllowedError(refused);
+}
+
 interface DroppedAttachmentLink {
   // Presigned R2 URL — recipients hit R2 directly, no Worker / Access in the
   // loop. Capped at 7 days by R2's S3-compatible signing.
@@ -909,6 +931,7 @@ export async function sendCalendarInvite(
   if (input.to.length === 0) {
     throw new SendError("invalid", "At least one attendee is required.");
   }
+  await assertRecipientsAllowed(identity.mailbox_id, input.to);
 
   const env = getEnv();
   const fromAddr = fullAddress(identity);
