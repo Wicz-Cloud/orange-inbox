@@ -167,7 +167,9 @@ EMAIL_DEPLOY=$(cd "$ROOT/email-worker" && npx --yes wrangler deploy 2>&1)
 printf '%s\n' "$EMAIL_DEPLOY" | tail -10
 
 log "Deploying web (Next.js build via OpenNext — takes a couple minutes)"
-WEB_DEPLOY=$(cd "$ROOT/web" && npm run deploy 2>&1)
+# On a first install the Access application doesn't exist yet, so its settings
+# can't be filled in. The app refuses every sign-in until they are.
+WEB_DEPLOY=$(cd "$ROOT/web" && SKIP_ACCESS_CHECK=1 npm run deploy 2>&1)
 printf '%s\n' "$WEB_DEPLOY" | tail -10
 
 # Wrangler prints the deployed URL on a line like:
@@ -256,6 +258,8 @@ Two manual steps to make it usable:
    targeting your orange-inbox-web Worker URL. Add an Access policy
    (e.g. "Emails ending with @yourdomain.com"). Without Access in
    front, the app shows "Sign in required".
+   Then set ACCESS_TEAM_DOMAIN and ACCESS_AUD in web/wrangler.jsonc and
+   run: cd web && npm run deploy
 
 2. Email Routing (mail flow):
    In the Cloudflare dashboard, enable Email Routing for any domain

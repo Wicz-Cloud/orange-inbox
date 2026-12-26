@@ -3,8 +3,9 @@
   "name": "orange-inbox-web",
   "main": ".open-next/worker.js",
 
-  // Served only on the custom domain behind Cloudflare Access. The app trusts
-  // the Access identity header, so the open workers.dev URL must stay off.
+  // Served only on the custom domain behind Cloudflare Access. Sign-in needs a
+  // valid Access token (ACCESS_* vars below); the open workers.dev URL stays off
+  // as a second layer.
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "mail.ciunowicz.com", "custom_domain": true }],
@@ -73,7 +74,12 @@
   // Web Push (VAPID). Public key + subject are vars (safe to ship). The
   // private key is a Worker secret; provision via `pnpm vapid` →
   // `wrangler secret put VAPID_PRIVATE_KEY`. setup.sh handles bootstrap.
+  //
+  // ACCESS_*: which Cloudflare Access tokens to accept. Neither is secret. While
+  // either is empty nobody can sign in, and `npm run deploy` refuses to run.
   "vars": {
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
     "VAPID_PUBLIC_KEY": "BKKkyBAnP3HS90LuZC0QZ3teY7RXONYZUFr3QAMLC9x3Bb_ihQsbUMVlf6ojMOY4XZc7UEQRHx2MYdia8ltddn4",
     "VAPID_SUBJECT": "mailto:admin@ciunowicz.com"
   }
