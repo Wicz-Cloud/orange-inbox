@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cookies, headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -654,7 +655,7 @@ function FirstMailboxPrompt() {
       <div className="max-w-md">
         <h2 className="text-lg font-semibold mb-2">Add your first mail domain</h2>
         <p className="text-sm text-neutral-600 dark:text-neutral-400 mb-4">
-          Open <a href="/inbox/settings" className="text-[var(--color-brand)] underline">Settings</a> to
+          Open <Link href="/inbox/settings" className="text-[var(--color-brand)] underline">Settings</Link> to
           add a mail domain. Adding a domain creates a default catch-all mailbox you own. Once
           Email Routing on that domain points at the orange-inbox-email Worker, mail starts
           landing here.

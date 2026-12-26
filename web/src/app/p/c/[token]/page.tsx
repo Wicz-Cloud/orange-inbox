@@ -54,6 +54,7 @@ export default async function ConfidentialPage({ params }: PageProps) {
     .bind(token)
     .first<Row>();
 
+  // eslint-disable-next-line react-hooks/purity -- server component, rendered once per request
   const now = Math.floor(Date.now() / 1000);
   if (!row || row.revoked === 1 || row.expires_at <= now) {
     // 410 Gone semantics — but Next 16 page renders can't set arbitrary

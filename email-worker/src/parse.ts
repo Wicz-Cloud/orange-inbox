@@ -220,7 +220,7 @@ export function makeSnippet(text: string | undefined, html: string | undefined):
 export function stripHtml(html: string): string {
   return html
     // Both patterns are linear even on unclosed tags: this runs on every
-    // inbound message within a 10 ms CPU budget. An unclosed style or script
+    // inbound message, and a sender controls its content. An unclosed style or script
     // swallows the rest, as it does in a browser.
     .replace(/<(style|script)\b[\s\S]*?(?:<\/\1>|$)/gi, "")
     .replace(/<[^<>]+>/g, " ");

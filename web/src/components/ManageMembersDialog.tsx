@@ -95,17 +95,18 @@ export default function ManageMembersDialog({
   }, [onClose]);
 
   async function refresh() {
-    setLoadError(null);
     const res = await fetch(`/api/mailboxes/${mailboxId}/members`);
     if (!res.ok) {
       setLoadError(`Failed to load members (${res.status})`);
       return;
     }
     const json = (await res.json()) as { members: Member[] };
+    setLoadError(null);
     setMembers(json.members);
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- refresh() only sets state once its fetch resolves
     refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mailboxId]);

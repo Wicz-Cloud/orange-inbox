@@ -24,38 +24,38 @@ interface Props {
 // Empty state for users with no mailbox memberships is the only fallback.
 export default function AuditLogView({ mailboxes }: Props) {
   const [selected, setSelected] = useState<string | null>(mailboxes[0]?.id ?? null);
-  const [entries, setEntries] = useState<AuditLogRow[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{
+    mailboxId: string;
+    entries: AuditLogRow[];
+    error: string | null;
+  } | null>(null);
+
+  // A result for another mailbox means the current one is still loading.
+  const current = result?.mailboxId === selected ? result : null;
+  const loading = selected !== null && current === null;
+  const entries = current?.entries ?? [];
+  const error = current?.error ?? null;
 
   useEffect(() => {
-    if (!selected) {
-      setEntries([]);
-      return;
-    }
+    if (!selected) return;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
     (async () => {
+      let entries: AuditLogRow[] = [];
+      let error: string | null = null;
       try {
         const res = await fetch(
           `/api/audit?mailbox_id=${encodeURIComponent(selected)}`,
         );
-        if (!res.ok) {
-          if (!cancelled) {
-            const b = (await res.json().catch(() => ({}))) as { error?: string };
-            setError(b.error ?? `Failed (${res.status})`);
-            setEntries([]);
-          }
-          return;
+        if (res.ok) {
+          entries = ((await res.json()) as { entries: AuditLogRow[] }).entries;
+        } else {
+          const b = (await res.json().catch(() => ({}))) as { error?: string };
+          error = b.error ?? `Failed (${res.status})`;
         }
-        const data = (await res.json()) as { entries: AuditLogRow[] };
-        if (!cancelled) setEntries(data.entries);
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Failed");
-      } finally {
-        if (!cancelled) setLoading(false);
+        error = e instanceof Error ? e.message : "Failed";
       }
+      if (!cancelled) setResult({ mailboxId: selected, entries, error });
     })();
     return () => {
       cancelled = true;

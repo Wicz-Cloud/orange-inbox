@@ -39,6 +39,25 @@ function b64uToUint8(b64u: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+async function detectState(): Promise<{ state: State; endpoint: string | null }> {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+    return { state: "unsupported", endpoint: null };
+  }
+  // iOS only delivers Web Push when launched as an installed PWA (iOS 16.4+).
+  // The push APIs above are present in regular Safari but won't actually work,
+  // so surface a separate "needs_install" state with explicit instructions.
+  if (isIOS() && !isStandalonePWA()) return { state: "needs_install", endpoint: null };
+  if (Notification.permission === "denied") return { state: "denied", endpoint: null };
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) return { state: "subscribed", endpoint: sub.endpoint };
+  } catch (e) {
+    console.warn("getSubscription failed", e);
+  }
+  return { state: "idle", endpoint: null };
+}
+
 export default function PushNotificationToggle() {
   const [state, setState] = useState<State>("loading");
   const [error, setError] = useState<string | null>(null);
@@ -46,37 +65,10 @@ export default function PushNotificationToggle() {
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-      setState("unsupported");
-      return;
-    }
-    // iOS only delivers Web Push when launched as an installed PWA (iOS 16.4+).
-    // The push APIs above are present in regular Safari but won't actually work,
-    // so surface a separate "needs_install" state with explicit instructions.
-    if (isIOS() && !isStandalonePWA()) {
-      setState("needs_install");
-      return;
-    }
-    if (Notification.permission === "denied") {
-      setState("denied");
-      return;
-    }
-    (async () => {
-      try {
-        const reg = await navigator.serviceWorker.ready;
-        const sub = await reg.pushManager.getSubscription();
-        if (sub) {
-          setEndpoint(sub.endpoint);
-          setState("subscribed");
-        } else {
-          setState("idle");
-        }
-      } catch (e) {
-        console.warn("getSubscription failed", e);
-        setState("idle");
-      }
-    })();
+    void detectState().then(({ state, endpoint }) => {
+      setEndpoint(endpoint);
+      setState(state);
+    });
   }, []);
 
   function enable() {

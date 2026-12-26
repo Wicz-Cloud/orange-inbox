@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   createContext,
   useCallback,
@@ -1709,13 +1710,13 @@ function TemplatePicker({ onPick }: { onPick: (t: TemplateRow) => void }) {
           )}
           {templates !== null && (
             <div className="border-t border-neutral-200 dark:border-neutral-800">
-              <a
+              <Link
                 href="/inbox/templates"
                 onMouseDown={() => setOpen(false)}
                 className="block px-3 py-2 text-xs text-[var(--color-brand)] hover:bg-neutral-100 dark:hover:bg-neutral-900"
               >
                 Manage templates →
-              </a>
+              </Link>
             </div>
           )}
         </div>

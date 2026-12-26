@@ -865,6 +865,7 @@ function ExpandableDomainGroup({
   const [expanded, setExpanded] = useState(() => childActive);
   useEffect(() => {
     if (childActive) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only readable after mount, so this can't be initial state
       setExpanded(true);
       return;
     }

@@ -114,7 +114,7 @@ describe("scoreSpam: robustness", () => {
   });
 
   it("stays fast on hostile input", async () => {
-    // Workers Free allows 10 ms of CPU; the bound is loose to avoid CI flakes.
+    // Senders control this input; the bound is loose to avoid CI flakes.
     const bodies = ["<a ".repeat(20_000), "<style".repeat(10_000), '<a href="http://x"'.repeat(5_000), "your webcam ".repeat(5_000), "a@".repeat(30_000), "million dollars ".repeat(4_000)];
     for (const body of bodies) {
       const eml = `From: a@good.example\r\nSubject: s\r\nContent-Type: text/html\r\n\r\n${body}`;

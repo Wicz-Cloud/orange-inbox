@@ -3,6 +3,7 @@
 /* eslint-disable react-hooks/set-state-in-effect -- mount-time data load is
    the intended use of this effect. */
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 // Scheduling admin UI (orange-inbox#101, #107, #108) — booking links,
@@ -161,16 +162,16 @@ export default function SchedulingManager({ userId }: { userId: string }) {
       <div className="mx-auto max-w-3xl">
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <a href="/" className="text-sm text-neutral-500 hover:underline">
+            <Link href="/" className="text-sm text-neutral-500 hover:underline">
               ← Inbox
-            </a>
+            </Link>
             <h1 className="text-2xl font-semibold">Scheduling</h1>
-            <a
+            <Link
               href="/inbox/help#scheduling"
               className="text-sm text-blue-600 hover:underline dark:text-blue-400"
             >
               How booking links work →
-            </a>
+            </Link>
           </div>
           <button
             onClick={() => openEditor(null)}
@@ -275,6 +276,7 @@ export default function SchedulingManager({ userId }: { userId: string }) {
             ))}
           </div>
           {googleConfigured && (
+            // eslint-disable-next-line @next/next/no-html-link-for-pages -- API route that redirects to Google; needs a full navigation
             <a
               href="/api/scheduling/connections/google/start"
               className="mt-2 inline-block text-sm text-blue-600 hover:underline dark:text-blue-400"
