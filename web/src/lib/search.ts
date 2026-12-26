@@ -336,16 +336,15 @@ export async function searchThreads(
   // Thread metadata from threads_index (control DB). For is:* filters we
   // pull the columns we need to filter on alongside the display fields.
   const threadIds = Array.from(new Set(allHits.map(h => h.thread_id)));
-  const tiPlaceholders = threadIds.map(() => "?").join(",");
   const { results: tiRows } = await getDb()
     .prepare(
       `SELECT thread_id, subject_normalized, last_message_at,
               unread_count, starred
          FROM threads_index
-        WHERE thread_id IN (${tiPlaceholders})
+        WHERE thread_id IN (SELECT value FROM json_each(?))
           AND spam_at IS NULL`,
     )
-    .bind(...threadIds)
+    .bind(JSON.stringify(threadIds))
     .all<{
       thread_id: string;
       subject_normalized: string;

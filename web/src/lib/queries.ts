@@ -216,14 +216,11 @@ export async function listThreads(
   if (opts.category) {
     const threadIds = await collectThreadIdsForCategory(opts.category);
     if (threadIds.length === 0) return [];
-    // SQLite parameter limit is generous (default 100), but we cap the
-    // listing at 200 anyway so a per-mailbox view cannot blow past it. The
-    // up-front cap keeps the IN-list bounded; if more are requested we
-    // truncate to the first N (most-recent — see the per-DB ORDER BY).
+    // One JSON bind, not one per ID: D1 allows 100 bound parameters per query.
+    // The cap keeps the most recent N (see the per-DB ORDER BY).
     const capped = threadIds.slice(0, 1000);
-    const placeholders = capped.map(() => "?").join(",");
-    where.push(`ti.thread_id IN (${placeholders})`);
-    binds.push(...capped);
+    where.push("ti.thread_id IN (SELECT value FROM json_each(?))");
+    binds.push(JSON.stringify(capped));
   }
 
   // Triage filter (#3 / #7). Same cross-DB fan-out shape as category — fetch
@@ -233,9 +230,8 @@ export async function listThreads(
     const threadIds = await collectThreadIdsForTriage(opts.triage);
     if (threadIds.length === 0) return [];
     const capped = threadIds.slice(0, 1000);
-    const placeholders = capped.map(() => "?").join(",");
-    where.push(`ti.thread_id IN (${placeholders})`);
-    binds.push(...capped);
+    where.push("ti.thread_id IN (SELECT value FROM json_each(?))");
+    binds.push(JSON.stringify(capped));
   }
 
   // Labels per thread come from `thread_labels` (the cache maintained by the
@@ -605,14 +601,13 @@ export async function getThreadDetail(userId: string, threadId: string): Promise
     }
   >();
   if (uids.length > 0) {
-    const placeholders = uids.map(() => "?").join(",");
     const { results: stateRows } = await getDb()
       .prepare(
         `SELECT id, ical_uid, rsvp_status, cancelled
            FROM calendar_events
-          WHERE user_id = ? AND ical_uid IN (${placeholders})`,
+          WHERE user_id = ? AND ical_uid IN (SELECT value FROM json_each(?))`,
       )
-      .bind(userId, ...uids)
+      .bind(userId, JSON.stringify(uids))
       .all<{
         id: string;
         ical_uid: string;
@@ -640,15 +635,14 @@ export async function getThreadDetail(userId: string, threadId: string): Promise
     { count: number; last: number | null }
   >();
   if (trackedMessageIds.length > 0) {
-    const placeholders = trackedMessageIds.map(() => "?").join(",");
     const { results: statRows } = await getDb()
       .prepare(
         `SELECT message_id, COUNT(*) AS count, MAX(opened_at) AS last
            FROM message_read_events
-          WHERE message_id IN (${placeholders})
+          WHERE message_id IN (SELECT value FROM json_each(?))
           GROUP BY message_id`,
       )
-      .bind(...trackedMessageIds)
+      .bind(JSON.stringify(trackedMessageIds))
       .all<{ message_id: string; count: number; last: number | null }>();
     for (const s of statRows ?? []) {
       readStatsByMessageId.set(s.message_id, { count: s.count, last: s.last });
