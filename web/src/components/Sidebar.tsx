@@ -148,6 +148,8 @@ interface Props {
   // "Assigned to me" badge (#27). Optional so existing call sites stay
   // compatible; defaults to 0 = no badge rendered.
   assignedCount?: number;
+  // Kids' emails waiting for approval. Admins only.
+  approvalCount?: number;
   // Context-aware drawer slot. When provided, this replaces the default
   // mail-nav block (All inboxes / Mailboxes / Layouts / Smart Mailboxes)
   // — the layout passes a section-specific body for /inbox/calendar,
@@ -168,6 +170,7 @@ export default function Sidebar({
   initialSmartOpen = true,
   initialLayoutsOpen = true,
   assignedCount = 0,
+  approvalCount = 0,
   sectionBody,
 }: Props) {
   const [collapsed, setCollapsed] = useState(
@@ -357,6 +360,8 @@ export default function Sidebar({
             collapsed={collapsed}
             totalUnread={totalUnread}
             assignedCount={assignedCount}
+            isAdmin={isAdmin}
+            approvalCount={approvalCount}
             domainEntries={domainEntries}
             moveDomain={moveDomain}
             moveMailboxWithinDomain={moveMailboxWithinDomain}
@@ -513,6 +518,8 @@ interface MailNavBodyProps {
   collapsed: boolean;
   totalUnread: number;
   assignedCount: number;
+  isAdmin: boolean;
+  approvalCount: number;
   domainEntries: { domain: DomainRow; list: MailboxRow[] }[];
   moveDomain: (fromDomainId: string, toDomainId: string) => void;
   moveMailboxWithinDomain: (fromId: string, toId: string) => void;
@@ -529,6 +536,8 @@ function MailNavBody({
   collapsed,
   totalUnread,
   assignedCount,
+  isAdmin,
+  approvalCount,
   domainEntries,
   moveDomain,
   moveMailboxWithinDomain,
@@ -578,6 +587,16 @@ function MailNavBody({
           collapsed={collapsed}
           unreadCount={assignedCount}
         />
+        {isAdmin && (
+          <SpecialLink
+            href="/inbox/approvals"
+            label="Approvals"
+            active={scope === "approvals"}
+            icon={<ApprovalsIcon />}
+            collapsed={collapsed}
+            unreadCount={approvalCount}
+          />
+        )}
         <SpecialLink
           href="/inbox/drafts"
           label="Drafts"
@@ -1468,6 +1487,15 @@ function CalendarIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
       <path d="M4.5 1a.5.5 0 0 1 .5.5V2h6v-.5a.5.5 0 0 1 1 0V2h.5A2 2 0 0 1 14 4v8.5A2 2 0 0 1 12 14.5H4A2 2 0 0 1 2 12.5V4a2 2 0 0 1 2-2H4v-.5A.5.5 0 0 1 4.5 1ZM3 6v6.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6H3Z" />
+    </svg>
+  );
+}
+
+function ApprovalsIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M8 1.5 2.5 3.5v4c0 3.5 2.3 5.8 5.5 7 3.2-1.2 5.5-3.5 5.5-7v-4L8 1.5Z" />
+      <path d="m5.75 8 1.6 1.6 3-3.2" />
     </svg>
   );
 }

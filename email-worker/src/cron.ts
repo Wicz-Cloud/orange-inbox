@@ -8,7 +8,8 @@ import type { Env } from "./types";
 //      internal dispatcher via the WEB service binding.
 //   2. Dispatch due calendar reminders (`calendar_event_reminders`) via the
 //      web worker's /api/internal/dispatch-reminders endpoint.
-//   3. Sweep `temp_uploads` rows older than 24h (and their R2 blobs).
+//   3. Sweep `temp_uploads` rows older than 24h (and their R2 blobs), except
+//      those a scheduled or approval-pending message still needs.
 //   4. Process the r2_tombstones queue (delete R2 keys, then drop the row).
 //   5. Refresh `mail_dbs.byte_estimate` once per CAPACITY_REFRESH_EVERY_TICKS
 //      ticks so the sidebar capacity bar tracks reality. Done sparingly
@@ -217,6 +218,12 @@ async function sweepTempUploads(env: Env): Promise<void> {
       .prepare(
         `SELECT id, r2_key FROM temp_uploads
           WHERE created_at < ?
+            AND id NOT IN (
+              SELECT j.value FROM scheduled_messages s, json_each(s.payload_json, '$.attachment_ids') j
+               WHERE s.status = 'pending' AND j.value IS NOT NULL
+              UNION ALL
+              SELECT j.value FROM send_approvals a, json_each(a.payload_json, '$.attachment_ids') j
+               WHERE a.status = 'pending' AND j.value IS NOT NULL)
           LIMIT ?`,
       )
       .bind(cutoff, TEMP_UPLOADS_BATCH)

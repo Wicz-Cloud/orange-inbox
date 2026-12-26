@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { UnauthenticatedError, requireUser } from "@/lib/auth";
-import { SendError, sendMessage } from "@/lib/send";
+import { RecipientsNotAllowedError, SendError, sendMessage, type SendInput } from "@/lib/send";
+import { requestApproval } from "@/lib/send-approvals";
 
 // #66 Confidential mode — defence-in-depth upper bound on the client-supplied
 // `expires_at`. send.ts enforces the same 30-day cap as the authoritative
@@ -68,7 +69,7 @@ export async function POST(req: NextRequest) {
       confidential = { expiresAt: Math.floor(expires), passcode: b.confidential.passcode ?? null };
     }
 
-    const { messageId, threadId } = await sendMessage(user.id, {
+    const input: SendInput = {
       fromMailboxId: b.from_mailbox_id,
       sendAsAliasId: b.send_as_alias_id,
       to: cleanList(b.to),
@@ -83,8 +84,36 @@ export async function POST(req: NextRequest) {
         : undefined,
       confidential,
       trackOpens: b.track_opens === true,
-    });
-    return NextResponse.json({ messageId, threadId }, { status: 201 });
+    };
+    try {
+      return NextResponse.json(await sendMessage(user.id, input), { status: 201 });
+    } catch (e) {
+      // Someone a kid-safe mailbox may not write to yet: ask a parent.
+      if (!(e instanceof RecipientsNotAllowedError)) throw e;
+      const id = await requestApproval(
+        user,
+        {
+          from_mailbox_id: input.fromMailboxId,
+          send_as_alias_id: input.sendAsAliasId,
+          to: input.to,
+          cc: input.cc,
+          bcc: input.bcc,
+          subject: input.subject,
+          body: input.body,
+          reply_to_message_id: input.replyToMessageId,
+          draft_id: input.draftId,
+          attachment_ids: input.attachmentIds,
+          confidential: confidential && {
+            expires_at: confidential.expiresAt,
+            passcode: confidential.passcode,
+          },
+          track_opens: input.trackOpens || undefined,
+        },
+        e,
+        null,
+      );
+      return NextResponse.json({ approval_id: id }, { status: 202 });
+    }
   } catch (e) {
     if (e instanceof UnauthenticatedError) {
       return NextResponse.json({ error: "unauthenticated" }, { status: 401 });

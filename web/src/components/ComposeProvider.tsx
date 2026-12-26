@@ -696,6 +696,7 @@ function ComposeModal({
           setError(b.error ?? `Send failed (${res.status})`);
           return;
         }
+        if (res.status === 202) toast({ message: WAITING_FOR_APPROVAL });
         const b = (await res.json()) as { id?: string };
         if (b.id) onQueuedUndoSend(b.id, undoSendSeconds);
         rememberIdentityForFirstRecipient();
@@ -754,6 +755,7 @@ function ComposeModal({
         setError(b.error ?? `Send failed (${res.status})`);
         return;
       }
+      if (res.status === 202) toast({ message: WAITING_FOR_APPROVAL });
       rememberIdentityForFirstRecipient();
       if (shouldArchive) await archiveThreadAfterSend(archiveThreadId);
       onClose();
@@ -852,6 +854,7 @@ function ComposeModal({
         setError(b.error ?? `Schedule failed (${res.status})`);
         return;
       }
+      if (res.status === 202) toast({ message: WAITING_FOR_APPROVAL });
       rememberIdentityForFirstRecipient();
       setSendMenuOpen(false);
       onClose();
@@ -2141,6 +2144,9 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
     </div>
   );
 }
+
+// Shown on a 202: a kid-safe mailbox wrote to someone new (lib/send-approvals).
+const WAITING_FOR_APPROVAL = "Waiting for a parent to approve. It sends once they do.";
 
 function splitList(s: string): string[] {
   return s

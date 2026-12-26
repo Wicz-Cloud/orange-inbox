@@ -684,6 +684,12 @@ export class SendError extends Error {
   }
 }
 
+export class RecipientsNotAllowedError extends SendError {
+  constructor(public refused: string[]) {
+    super("recipient_not_allowed", unapprovedMessage(refused));
+  }
+}
+
 // Kid-safe mailboxes may only write to approved contacts. Every path that sends
 // mail on a user's behalf must run this or unapprovedRecipients().
 export async function assertRecipientsAllowed(
@@ -691,9 +697,7 @@ export async function assertRecipientsAllowed(
   recipients: readonly string[],
 ): Promise<void> {
   const refused = await unapprovedRecipients(mailboxId, recipients);
-  if (refused.length > 0) {
-    throw new SendError("recipient_not_allowed", unapprovedMessage(refused));
-  }
+  if (refused.length > 0) throw new RecipientsNotAllowedError(refused);
 }
 
 interface DroppedAttachmentLink {

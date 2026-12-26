@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { UnauthenticatedError, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { listScheduledForUser } from "@/lib/scheduled";
-import { SendError, assertRecipientsAllowed } from "@/lib/send";
+import { RecipientsNotAllowedError, SendError, assertRecipientsAllowed } from "@/lib/send";
+import { requestApproval } from "@/lib/send-approvals";
 
 interface ScheduleBody {
   scheduled_for?: number;
@@ -60,12 +61,6 @@ export async function POST(req: NextRequest) {
     }
     if (!b.body) return NextResponse.json({ error: "body required" }, { status: 400 });
 
-    // Exception to the above: tell a kid now, not when the send fails later.
-    await assertRecipientsAllowed(
-      b.from_mailbox_id,
-      [b.to, b.cc, b.bcc].flatMap(l => (Array.isArray(l) ? l.map(String) : [])),
-    );
-
     // Snapshot the payload so cancellations of attached files / drafts after
     // scheduling don't break the dispatch. (Attachment ownership is still
     // re-checked at dispatch time — if the user removes an upload, the send
@@ -86,6 +81,25 @@ export async function POST(req: NextRequest) {
     };
 
     const kind = b.kind === "undo_send" ? "undo_send" : "scheduled";
+
+    // Exception to the loose validation above: a recipient who needs a parent's
+    // approval is dealt with now, not when the send fails later.
+    try {
+      await assertRecipientsAllowed(
+        b.from_mailbox_id,
+        [b.to, b.cc, b.bcc].flatMap(l => (Array.isArray(l) ? l.map(String) : [])),
+      );
+    } catch (e) {
+      if (!(e instanceof RecipientsNotAllowedError)) throw e;
+      const approvalId = await requestApproval(
+        user,
+        payload,
+        e,
+        kind === "scheduled" ? scheduledFor : null,
+      );
+      return NextResponse.json({ approval_id: approvalId }, { status: 202 });
+    }
+
     const id = crypto.randomUUID();
     await getDb()
       .prepare(

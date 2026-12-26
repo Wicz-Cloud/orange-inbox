@@ -208,8 +208,9 @@ Use `cd email-worker` for the other Worker. This doesn't undo migrations.
 
 A mailbox marked kid-safe has one list of approved contacts that works both ways:
 
-- **Out:** the app refuses to send to anyone not on it, including Cc, Bcc,
-  scheduled mail, calendar invites and RSVPs, and auto-replies. Family addresses
+- **Out:** mail to anyone not on it, including Cc, Bcc and scheduled mail, waits
+  for an admin (see below). Calendar invites and RSVPs, auto-replies and quick
+  replies from a notification are refused instead. Family addresses
   (any domain in the app) are always allowed.
 - **In:** mail from anyone not on it goes to `held@`, which only admins can read.
 
@@ -217,6 +218,13 @@ To change it: Settings → Mailbox access → the kid's mailbox → **Kid-safe**
 exact addresses, or `@school.org` for everyone at that domain. Avoid public
 providers such as `@gmail.com`: that approves every Gmail user. The limit belongs
 to the mailbox, so it also applies when a parent sends from a kid's address.
+
+When a kid writes to someone new, every admin gets a push notification and a
+count on **Approvals** in the sidebar. **Approve and send** adds the address to
+that list (so it works both ways from then on) and sends the message within about
+a minute. **Don't send** leaves the kid's draft in place. The kid is told either
+way and sees the request under **Scheduled**. Push needs turning on once per
+device in Settings; on an iPhone, add the app to the Home Screen first.
 
 To add a kid, add them to `family.json` with `"role": "kid"` and run
 `node scripts/seed-family.mjs --remote`, then add their address to the Access
